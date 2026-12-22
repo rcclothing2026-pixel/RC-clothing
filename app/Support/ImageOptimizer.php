@@ -88,7 +88,7 @@ class ImageOptimizer
     {
         $rel = self::urlToRelativePath($url);
         if ($rel === null) {
-            return null;
+            return self::staticSrcset($url);
         }
 
         return Cache::remember(self::cacheKey($rel), now()->addDay(), function () use ($rel, $url) {
@@ -105,6 +105,55 @@ class ImageOptimizer
 
             return $parts ? implode(', ', $parts) : null;
         });
+    }
+
+    /** Same as srcsetFor() for images shipped in public/img (same naming, committed files). */
+    private static function staticSrcset(string $url): ?string
+    {
+        $file = self::staticPath($url);
+        if ($file === null) {
+            return null;
+        }
+        $path = parse_url($url, PHP_URL_PATH);
+        $parts = [];
+        foreach (self::WIDTHS as $w) {
+            if (is_file($file.'.'.$w.'.webp')) {
+                $parts[] = $path.'.'.$w.'.webp '.$w.'w';
+            }
+        }
+        if (is_file($file.'.webp')) {
+            $parts[] = $path.'.webp 1920w';
+        }
+
+        return $parts ? implode(', ', $parts) : null;
+    }
+
+    /**
+     * Pixel size of a local image as [width, height], or null when it is not on
+     * this server. Goes in the width/height attributes so the page does not jump
+     * while images load. File names are hashes, so the answer can be kept long.
+     */
+    public static function dimensions(string $url): ?array
+    {
+        $rel = self::urlToRelativePath($url);
+        $file = $rel !== null ? Storage::disk('public')->path($rel) : self::staticPath($url);
+        if ($file === null) {
+            return null;
+        }
+
+        return Cache::remember('image-opt:dim:'.md5($file), now()->addDays(30), function () use ($file) {
+            $size = is_file($file) ? @getimagesize($file) : false;
+
+            return $size && $size[0] > 0 && $size[1] > 0 ? [$size[0], $size[1]] : null;
+        });
+    }
+
+    /** Absolute path of an image under public/img, or null for anything else. */
+    private static function staticPath(string $url): ?string
+    {
+        $path = (string) parse_url($url, PHP_URL_PATH);
+
+        return str_starts_with($path, '/img/') && ! str_contains($path, '..') ? public_path($path) : null;
     }
 
     /** Return the full-size .webp URL if it exists, or null. */
