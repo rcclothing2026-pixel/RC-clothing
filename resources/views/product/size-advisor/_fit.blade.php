@@ -1,4 +1,4 @@
-<div x-show="step === 2">
+<div class="sa-step" x-show="step === 2">
     <h3 x-ref="step2" tabindex="-1" class="{{ $heading }}">{{ __('A couple of quick questions') }}</h3>
     <div x-show="need?.fit">
         <span class="mt-4 block text-meta text-brand-700">{{ __('How do you like it to fit?') }}</span>

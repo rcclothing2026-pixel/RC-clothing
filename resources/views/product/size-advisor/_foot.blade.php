@@ -1,4 +1,4 @@
-<div x-show="step === 1 && need?.ask === 'foot'">
+<div class="sa-step" x-show="step === 1 && need?.ask === 'foot'">
     <h3 x-ref="step1_foot" tabindex="-1" class="{{ $heading }}">{{ __('Your foot length') }}</h3>
     {{-- The second way shows only when brand tables exist. --}}
     <div x-show="hasBrands()" role="group" aria-label="{{ __('How to find your size') }}" class="mt-3 flex gap-2">

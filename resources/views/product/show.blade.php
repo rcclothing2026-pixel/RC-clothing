@@ -241,7 +241,10 @@
                                 </span>
                                 <span class="flex shrink-0 items-center gap-4">
                                     @if ($advisor)
-                                        <button type="button" data-size-advisor-open @click="$dispatch('open-size-advisor')" :class="{ invisible: ! usable }" class="invisible min-h-11 text-meta font-semibold text-accent-600 underline underline-offset-4">{{ __('Find my size') }}</button>
+                                        <button type="button" data-size-advisor-open @click="$dispatch('open-size-advisor')" :class="{ invisible: ! usable }" class="invisible inline-flex min-h-11 items-center gap-1.5 text-meta font-semibold text-accent-600 underline underline-offset-4">
+                                            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5 16.5 3 21 7.500 7.500 21zM7 12.500l2 2M10 9.500l2 2M13 6.500l2 2"/></svg>
+                                            {{ __('Find my size') }}
+                                        </button>
                                     @endif
                                     @if ($guide)
                                         <button type="button" x-data @click="$dispatch('open-size-guide')" class="min-h-11 text-meta font-medium text-brand-900 underline underline-offset-4">{{ __('Size Guide') }}</button>

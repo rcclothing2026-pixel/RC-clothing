@@ -45,7 +45,7 @@
             'oneFits' => __('It should fit you'),
             'oneTight' => __('Probably too small'),
             'oneLoose' => __('Probably too big'),
-            'fits' => ['snug' => __('Snug'), 'regular' => __('Regular'), 'loose' => __('Loose')],
+            'fits' => ['snug' => __('snug'), 'regular' => __('regular'), 'loose' => __('loose')],
             'tighter' => __('Tighter'),
             'ideal' => __('Good'),
             'looser' => __('Looser'),
@@ -58,6 +58,21 @@
             'soldOut' => __('Size :size is sold out in the selected colour.'),
             'soldOutAll' => __('Size :size is sold out.'),
             'soldOutAlt' => __('Size :second is in stock and is your other option.'),
+            'slightSnug' => __('a little snug'),
+            'slightRoomy' => __('a little loose'),
+            'slightSnug_foot' => __('a little small'),
+            'slightRoomy_foot' => __('a little big'),
+            'slightSnug_height' => __('a little short'),
+            'slightRoomy_height' => __('a little long'),
+            'layersIncluded' => __('Room for a thick layer underneath is included.'),
+            'trackTight' => __('Tight'),
+            'trackLoose' => __('Loose'),
+            'trackTight_foot' => __('Small'),
+            'trackLoose_foot' => __('Big'),
+            'trackTight_height' => __('Short'),
+            'trackLoose_height' => __('Long'),
+            'recommended' => __('Our pick'),
+            'previewNote' => __('This is only a preview. The button below still selects our suggested size (:size).'),
         ],
     ];
     $tabs = ['advisor' => __('Size advice'), 'chart' => __('Size chart')];
@@ -67,10 +82,11 @@
     $heading = 'text-sm font-semibold text-brand-900';
     $error = 'mt-3 text-sm font-medium text-accent-600';
 @endphp
+<template data-lazy="sizeAdvisor">
 <div x-data="sizeAdvisor({{ \Illuminate\Support\Js::from($advisorConfig) }})" @open-size-advisor.window="show()" @keydown.escape.window="hide()" x-cloak>
     <div x-show="open" x-transition.opacity x-dialog="open" class="fixed inset-0 z-[60] flex items-end justify-center motion-reduce:!transition-none sm:items-center sm:p-4">
         <div @click="hide()" class="absolute inset-0 bg-brand-950/50"></div>
-        <div role="dialog" aria-modal="true" aria-labelledby="size-advisor-title" class="relative z-10 flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[85vh] sm:max-w-lg">
+        <div role="dialog" aria-modal="true" aria-labelledby="size-advisor-title" class="sa-sheet relative z-10 flex h-[100dvh] w-full flex-col bg-white sm:h-[min(640px,88vh)] sm:max-w-[760px]">
             <div class="flex items-center justify-between gap-3 px-5 pt-3">
                 <h2 id="size-advisor-title" class="text-base font-bold text-brand-900">{{ __('Find my size') }}</h2>
                 <button type="button" data-close @click="hide()" class="-me-2 grid h-11 w-11 shrink-0 place-items-center text-2xl leading-none text-brand-600" aria-label="{{ __('Close') }}">&times;</button>
@@ -86,24 +102,37 @@
                 @endforeach
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-                <div id="size-panel-advisor" role="tabpanel" aria-labelledby="size-tab-advisor" x-show="tab === 'advisor'">
+            <div class="flex min-h-0 flex-1 flex-col sm:flex-row">
+            {{-- One drawing for the whole dialog: every answer changes it, nothing reloads it. --}}
+            <div x-show="tab === 'advisor'" class="sa-stage h-[min(230px,30dvh)] shrink-0 border-b border-brand-200 px-4 py-2 sm:h-auto sm:w-[300px] sm:border-b-0 sm:border-e sm:py-6">
+                <div data-advisor-figure class="sa-figure sa-nocm h-full w-full" x-effect="draw($el)"></div>
+            </div>
+            <div x-ref="scroller" class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pt-5 scroll-pb-24 sm:scroll-pb-0">
+                <div id="size-panel-advisor" role="tabpanel" aria-labelledby="size-tab-advisor" x-show="tab === 'advisor'" :class="{ 'sa-back': back }">
+                    <div class="sa-progress mb-4 flex gap-1.5" aria-hidden="true">
+                        <span class="sa-seg"><i class="sa-full"></i></span>
+                        <span class="sa-seg"><i :class="{ 'sa-full': step > 1 }"></i></span>
+                    </div>
                     @include('product.size-advisor._body')
                     @include('product.size-advisor._height')
                     @include('product.size-advisor._foot')
                     @include('product.size-advisor._fit')
                     @include('product.size-advisor._result')
 
-                    <div class="mt-4 border-t border-brand-200 pt-2">
+                    <div class="mt-4 border-t border-brand-200 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
                         <p class="text-xs leading-6 text-brand-500">{{ __('These measurements stay on this device and are never sent to us.') }}</p>
                         <button type="button" x-show="saved" @click="clear()" class="{{ $link }}">{{ __('Clear') }}</button>
                     </div>
                 </div>
 
                 <div id="size-panel-chart" role="tabpanel" aria-labelledby="size-tab-chart" x-show="tab === 'chart'">
-                    @include('product._size-guide')
+                    <div class="pb-5">
+                        @include('product._size-guide')
+                    </div>
                 </div>
+            </div>
             </div>
         </div>
     </div>
 </div>
+</template>

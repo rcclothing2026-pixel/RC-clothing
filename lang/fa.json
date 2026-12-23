@@ -573,5 +573,22 @@
     "Brand chart length (insole)": "طول درج‌شده (کفی)",
     "Body height": "قد بدن",
     "All measurements are in cm.": "اندازه‌ها به سانتی‌متر است.",
-    "Your suggested size:": "سایز پیشنهادی شما:"
+    "Your suggested size:": "سایز پیشنهادی شما:",
+    "a little snug": "کمی جذب",
+    "a little loose": "کمی آزاد",
+    "a little small": "کمی کوچک",
+    "a little big": "کمی بزرگ",
+    "a little short": "کمی کوتاه",
+    "a little long": "کمی بلند",
+    "Room for a thick layer underneath is included.": "جا برای لباس ضخیم زیرش هم حساب شده است.",
+    "Tight": "تنگ",
+    "Small": "کوچک",
+    "Big": "بزرگ",
+    "Short": "کوتاه",
+    "Long": "بلند",
+    "Our pick": "پیشنهاد ما",
+    "This is only a preview. The button below still selects our suggested size (:size).": "این فقط پیش‌نمایش است؛ دکمهٔ زیر سایز پیشنهادی ما (:size) را انتخاب می‌کند.",
+    "snug": "جذب",
+    "regular": "معمولی",
+    "loose": "آزاد"
 }

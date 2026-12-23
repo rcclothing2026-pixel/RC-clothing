@@ -2,8 +2,6 @@ import '@majidh1/jalalidatepicker/dist/jalalidatepicker.min.css';
 import '@majidh1/jalalidatepicker/dist/jalalidatepicker.min.js';
 import Alpine from 'alpinejs';
 import collapse from '@alpinejs/collapse';
-import sizeAdvisor from './size-advisor';
-import sizeChartForm from './size-chart-form';
 Alpine.plugin(collapse);
 window.Alpine = Alpine;
 
@@ -140,10 +138,23 @@ Alpine.directive('dialog', (el, { expression }, { effect, evaluateLater }) => {
     });
 });
 
-Alpine.data('sizeAdvisor', sizeAdvisor);
-Alpine.data('sizeChartForm', sizeChartForm);
-
 Alpine.start();
+
+// The size advisor and the admin chart grid load only on pages that have them, once the
+// browser is idle. Their markup waits in a <template> until the component is registered.
+const lazy = {
+    sizeAdvisor: () => import('./size-advisor'),
+    sizeChartForm: () => import('./size-chart-form'),
+};
+document.querySelectorAll('template[data-lazy]').forEach((template) => {
+    const load = async () => {
+        const { default: component } = await lazy[template.dataset.lazy]();
+        Alpine.data(template.dataset.lazy, component);
+        template.replaceWith(template.content);
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(load, { timeout: 1500 });
+    else setTimeout(load, 200);
+});
 
 /* ---------------------------------------------------------------------------
    Marquee scrollers — used by category_tiles and collection_scroller when

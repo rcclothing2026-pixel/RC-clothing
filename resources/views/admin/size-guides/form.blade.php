@@ -65,6 +65,7 @@
                 })->all();
             $chartSetup = ['rows' => $chartRows, 'type' => old('chart_type', $guide->chart['type'] ?? null)];
         @endphp
+        <template data-lazy="sizeChartForm">
         <fieldset x-data="sizeChartForm({{ \Illuminate\Support\Js::from($chartSetup) }})">
             <legend class="mb-1 text-sm font-medium text-brand-700">اندازه‌ها برای پیشنهاد سایز (سانتی‌متر، اختیاری)</legend>
             <p class="mb-3 text-xs leading-6 text-brand-500">«عرض»، «قد لباس» و «داخل پا» اندازهٔ خود لباس است وقتی صاف پهن شده (عرض از زیر بغل تا زیر بغل). «دور سینه، کمر، باسن»، «قد بدن» و «طول پا» اندازهٔ بدنِ مناسب آن سایز است. نام سایز آزاد است؛ نام‌هایی غیر از XS تا XXXXL دست‌کم یک اندازهٔ بدن لازم دارند.</p>
@@ -123,6 +124,7 @@
                 <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
             @endforeach
         </fieldset>
+        </template>
 
         <fieldset x-data="{ q: '' }">
             <legend class="mb-1 text-sm font-medium text-brand-700">کالاهای این راهنما</legend>

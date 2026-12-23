@@ -108,3 +108,36 @@ test('a sold-out size is not offered; the second one only for a close call', () 
     assert.equal(close.pick, second);
     stock = [];
 });
+
+test('previewing a size moves the drawing and leaves the recommendation alone', () => {
+    stock = [{ size: 'M', stock: 1 }, { size: 'L', stock: 1 }];
+    const c = answered(103);
+    const other = c.result.rows.find((r) => r.size !== c.result.size);
+    c.preview = other.size;
+    assert.equal(c.shown(), other.size);
+    assert.equal(c.figureParams().room, other.room);
+    assert.equal(c.figureParams().dressed, true);
+    assert.equal(c.pick, c.result.size);
+    assert.ok(c.dot(other) < c.dot(c.result.rows.find((r) => r.size === c.result.size)));
+    stock = [];
+});
+
+test('before an answer the figure is undressed and shows no number', () => {
+    const p = make(tee).figureParams();
+    assert.deepEqual([p.dressed, p.measured, p.height, p.body], [false, false, undefined, undefined]);
+});
+
+test('the recommended row never reads as a bare «looser», and a thick layer is mentioned', () => {
+    const coat = { type: 'coat', rows: [{ size: 'M', width: 56, length: 90 }, { size: 'L', width: 59, length: 92 }, { size: 'XL', width: 62, length: 94 }] };
+    const c = make(coat);
+    Object.assign(c, { height: '180', weight: '80', body: 'male', layers: true });
+    c.submit();
+    const best = c.result.rows.find((r) => r.size === c.result.size);
+    assert.equal(c.state(best, c.result.lead), 'looser');
+    assert.equal(c.roomText(best), '[ideal] :size :value :brand[comma] :size :value :brand[slightRoomy] :size :value :brand');
+    assert.match(c.reason(), /\[layersIncluded\]/);
+    const snugger = c.result.rows.find((r) => r.size !== c.result.size);
+    assert.match(c.roomText(snugger), /^\[tighter\]/);
+    c.layers = false;
+    assert.doesNotMatch(c.reason(), /layersIncluded/);
+});
