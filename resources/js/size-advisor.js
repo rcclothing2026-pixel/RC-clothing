@@ -336,7 +336,9 @@ export default function sizeAdvisor({ chart, sizes, fa, t, brands = SHOE_BRANDS 
         // How far off a measurement may be before the size is called tighter or looser.
         state(row, measure) {
             const [lo, hi] = row.fits[measure];
-            const slack = measure === 'foot' ? 0.35 : hi > lo ? 0.5 : 2;
+            // Chest room comes from the garment's own width when it is known, and 2 cm there is nothing.
+            const byWidth = measure === 'chest' && row.width > 0;
+            const slack = measure === 'foot' ? 0.35 : hi > lo && !byWidth ? 0.5 : 2;
             const room = row.rooms[measure] ?? 0;
             return room < -slack ? 'tighter' : room > slack ? 'looser' : 'ideal';
         },
