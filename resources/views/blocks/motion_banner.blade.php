@@ -23,20 +23,19 @@
                     <div class="grid h-full items-center gap-4 p-6 sm:p-12 md:grid-cols-2">
                         <div class="relative z-10 order-2 text-center md:order-1 md:text-left">
                             @if (!empty($slide['title']))
-                                <h2 class="text-2xl font-bold leading-tight text-brand-900 sm:text-4xl md:text-5xl">{{ $slide['title'] }}</h2>
+                                <h2 class="h-section leading-tight text-brand-900 sm:text-4xl md:text-5xl">{{ $slide['title'] }}</h2>
                             @endif
                             @if (!empty($slide['subtitle']))
                                 <p class="mx-auto mt-4 max-w-sm text-sm leading-7 text-brand-600 md:mx-0">{{ $slide['subtitle'] }}</p>
                             @endif
                             @if (!empty($slide['cta_text']))
-                                <a href="{{ ($slide['cta_link'] ?? null) ?: route('shop.index') }}" class="mt-6 inline-block rounded-full bg-brand-900 px-7 py-3 text-sm font-semibold text-white transition hover:bg-brand-800">{{ $slide['cta_text'] }}</a>
+                                <a href="{{ ($slide['cta_link'] ?? null) ?: route('shop.index') }}" class="btn-primary mt-6">{{ $slide['cta_text'] }}</a>
                             @endif
                         </div>
                         <div class="relative order-1 flex items-center justify-center md:order-2">
                             <div class="absolute h-48 w-48 animate-float-slow rounded-[46%_54%_60%_40%/50%_46%_54%_50%] blur-md sm:h-64 sm:w-64 md:h-72 md:w-72"
                                  style="background-image:linear-gradient(135deg,{{ $c1 }},{{ $c2 }})"></div>
-                            <img src="{{ $img }}" alt="{{ $slide['title'] ?? '' }}" loading="lazy"
-                                 class="relative z-10 h-40 w-40 animate-float-slow object-contain drop-shadow-2xl sm:h-64 sm:w-64 md:h-72 md:w-72" style="animation-delay:-1.5s">
+                            <x-img :src="$img" :alt="$slide['title'] ?? ''" sizes="(min-width: 768px) 50vw, 100vw" class="relative z-10 h-40 w-40 animate-float-slow object-contain drop-shadow-2xl sm:h-64 sm:w-64 md:h-72 md:w-72" style="animation-delay:-1.5s" />
                         </div>
                     </div>
                 </div>
@@ -46,7 +45,7 @@
                 <div class="absolute inset-x-0 bottom-5 z-20 flex justify-center gap-2">
                     @foreach ($slides as $k => $slide)
                         <button type="button" data-dot="{{ $k }}" aria-label="{{ __('Slide') }} {{ $k + 1 }}"
-                                class="h-2.5 w-2.5 rounded-full transition {{ $k === 0 ? 'bg-brand-900' : 'bg-brand-300' }}"></button>
+                                class="relative h-2.5 w-2.5 rounded-full transition after:absolute after:-inset-4 {{ $k === 0 ? 'bg-brand-900' : 'bg-brand-300' }}"></button>
                     @endforeach
                 </div>
             @endif

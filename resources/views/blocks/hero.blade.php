@@ -11,10 +11,10 @@
     $ctaLink = ($data['cta_link'] ?? null) ?: route('shop.index');
 @endphp
 <section class="relative overflow-hidden {{ $bg }}">
-    <div class="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-20 sm:px-6 md:grid-cols-2 md:py-28">
-        <div class="reveal">
+    <div class="relative mx-auto grid max-w-7xl items-center gap-10 section-y px-4 sm:px-6 md:grid-cols-2">
+        <div>
             @if (!empty($data['badge']))
-                <span class="inline-block rounded-full px-4 py-1.5 text-xs font-medium ring-1 {{ $dark ? 'bg-white/15 text-white ring-white/30' : 'bg-white/70 text-brand-600 ring-brand-200' }}" data-edit="badge">{{ $data['badge'] }}</span>
+                <span class="inline-block rounded-card px-4 py-1.5 text-xs font-medium ring-1 {{ $dark ? 'bg-white/15 text-white ring-white/30' : 'bg-white/70 text-brand-600 ring-brand-200' }}" data-edit="badge">{{ $data['badge'] }}</span>
             @endif
             <h1 class="mt-6 font-display text-4xl font-bold uppercase leading-tight sm:text-5xl md:text-6xl {{ $dark ? 'text-white' : 'text-brand-900' }}">
                 <span data-edit="title">{{ ($data['title'] ?? null) ?: 'Style for your leisure moments' }}</span>
@@ -25,13 +25,13 @@
             @endif
             @if (!empty($data['cta_text']))
                 <div class="mt-8 flex flex-wrap gap-3">
-                    <a href="{{ $ctaLink }}" class="rounded-full px-7 py-3 text-sm font-semibold transition {{ $dark ? 'bg-white text-brand-900 hover:bg-brand-100' : 'bg-brand-900 text-white hover:bg-brand-800' }}">{{ $data['cta_text'] }}</a>
+                    <a href="{{ $ctaLink }}" class="btn-primary">{{ $data['cta_text'] }}</a>
                 </div>
             @endif
         </div>
-        <div class="reveal relative" style="transition-delay:120ms">
-            <div class="aspect-[4/5] overflow-hidden rounded-[2rem] bg-brand-100 shadow-xl ring-1 ring-white/50">
-                <img src="{{ $img }}" alt="{{ $data['title'] ?? 'Racket Club Collection' }}" class="h-full w-full object-cover">
+        <div class="relative">
+            <div class="aspect-[4/5] overflow-hidden rounded-card bg-brand-100">
+                <x-img :src="$img" :alt="$data['title'] ?? ''" sizes="(min-width: 768px) 50vw, 100vw" :eager="$eagerFirst ?? false" class="h-full w-full object-cover" />
             </div>
         </div>
     </div>

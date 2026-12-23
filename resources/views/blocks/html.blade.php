@@ -9,5 +9,5 @@
     default => 'max-w-3xl',
 })
 @if (!empty($data['html']))
-    <section class="mx-auto {{ $max }} px-4 py-12 sm:px-6">{!! $data['html'] !!}</section>
+    <section class="mx-auto {{ $max }} section-y px-4 sm:px-6">{!! $data['html'] !!}</section>
 @endif

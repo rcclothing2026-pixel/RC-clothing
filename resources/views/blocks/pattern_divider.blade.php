@@ -6,6 +6,6 @@
         default => ['bg-brand-50', '#18234f'],
     };
 @endphp
-<section class="my-8 overflow-hidden {{ $bg }}">
+<section class="my-6 overflow-hidden md:my-10 {{ $bg }}">
     <x-brand-pattern class="{{ $h }} w-full" :color="$color" opacity="0.12" />
 </section>

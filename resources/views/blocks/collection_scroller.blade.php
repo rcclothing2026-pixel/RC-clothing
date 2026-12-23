@@ -6,8 +6,8 @@
 @php($aspect = ['portrait' => 'aspect-[3/4]', 'square' => 'aspect-square', 'landscape' => 'aspect-[4/3]'][$shape] ?? 'aspect-[3/4]')
 @php($contain = ($data['fit'] ?? 'cover') === 'contain')
 {{-- contain → transparent PNG shown whole (no gray fill/ring/crop); cover → photo fills the card --}}
-@php($cardCls = $contain ? '' : 'rounded-card bg-brand-50 transition')
-@php($imgCls = $contain ? 'object-contain p-2' : 'object-cover transition-transform duration-700 ease-out group-hover:scale-105')
+@php($cardCls = $contain ? '' : 'rounded-card bg-brand-100')
+@php($imgCls = $contain ? 'object-contain p-2' : 'object-cover ')
 @php($layout = ($data['layout'] ?? 'scroll') === 'marquee' ? 'marquee' : 'scroll')
 {{-- Marquee auto-scroll speed in pixels per second. The JS in app.js
      advances scrollLeft by this much per second; the user can still
@@ -15,15 +15,15 @@
 @php($speedPx = match ($data['speed'] ?? 'med') { 'slow' => 30, 'fast' => 110, default => 60 })
 @php($marqueeId = 'col-marquee-'.\Illuminate\Support\Str::random(6))
 @php($containerClass = match ($data['container'] ?? 'default') { 'wide' => 'max-w-screen-2xl', 'full' => 'max-w-none', default => 'max-w-7xl' })
-@php($gapClass       = match ($data['gap'] ?? 'normal') { 'tight' => 'gap-2', 'wide' => 'gap-8', default => '{{ $gapClass }}' })
-@php($padClass       = match ($data['padding'] ?? 'md') { 'none' => 'py-0', 'sm' => 'py-6', 'lg' => 'py-16 sm:py-24', default => 'py-12' })
+@php($gapClass       = match ($data['gap'] ?? 'normal') { 'tight' => 'gap-2', 'wide' => 'gap-8', default => 'gap-4' })
+@php($padClass       = match ($data['padding'] ?? 'md') { 'none' => 'py-0', default => 'section-y section-y-'.($data['padding'] ?? 'md') })
 
 @if ($collections->isNotEmpty())
     <section class="{{ $padClass }}">
         @if (! empty($data['heading']))
-            <div class="mx-auto mb-6 flex {{ $containerClass }} items-end justify-between px-4 sm:px-6">
-                <h2 class="text-2xl font-bold text-brand-900 sm:text-3xl">{{ $data['heading'] }}</h2>
-                <a href="{{ route('shop.index') }}" class="text-sm font-medium text-accent-600 hover:underline">{{ __('View All') }}</a>
+            <div class="mx-auto mb-4 flex {{ $containerClass }} items-baseline md:mb-6 justify-between px-4 sm:px-6">
+                <h2 class="h-section text-brand-900 ">{{ $data['heading'] }}</h2>
+                <a href="{{ route('shop.index') }}" class="inline-flex min-h-11 items-center text-meta underline underline-offset-4">{{ __('View All') }}</a>
             </div>
         @endif
 
@@ -46,12 +46,10 @@
                                    aria-hidden="{{ $pass === 1 ? 'true' : 'false' }}"
                                    @if ($pass === 1) tabindex="-1" @endif>
                                     <div class="{{ $aspect }} w-full overflow-hidden">
-                                        <img src="{{ $collection->image_path ?: '/placeholder?w=600&h=800&seed='.urlencode($collection->slug).'&label='.urlencode($collection->name) }}"
-                                             alt="{{ $collection->name }}" loading="lazy"
-                                             class="h-full w-full {{ $imgCls }} pointer-events-none" draggable="false">
+                                        <x-img :src="$collection->image_path ?: '/placeholder?w=600&h=800&seed='.urlencode($collection->slug).'&label='.urlencode($collection->name)" :alt="$collection->name" sizes="24rem" draggable="false" class="h-full w-full {{ $imgCls }} pointer-events-none" />
                                     </div>
                                     @if ($showName)
-                                        <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-brand-950/70 via-brand-950/10 to-transparent p-4">
+                                        <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-brand-950/70 px-3 py-2.5">
                                             <span class="text-base font-bold text-white">{{ $collection->name }}</span>
                                         </div>
                                     @endif
@@ -64,12 +62,12 @@
                 {{-- Prev / Next arrows (RTL-aware via app.js direction flag). --}}
                 <button type="button" data-marquee-prev="{{ $marqueeId }}"
                         aria-label="{{ __('Previous') }}"
-                        class="absolute start-4 top-1/2 z-10 hidden -translate-y-1/2 place-items-center rounded-full bg-white/95 text-brand-900 shadow-lg ring-1 ring-brand-100 transition hover:bg-white sm:grid sm:h-11 sm:w-11">
+                        class="absolute start-4 top-1/2 z-10 hidden -translate-y-1/2 place-items-center rounded-card bg-white text-brand-900 ring-1 ring-brand-100 transition hover:bg-white sm:grid sm:h-11 sm:w-11">
                     <svg class="h-4 w-4 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
                 </button>
                 <button type="button" data-marquee-next="{{ $marqueeId }}"
                         aria-label="{{ __('Next') }}"
-                        class="absolute end-4 top-1/2 z-10 hidden -translate-y-1/2 place-items-center rounded-full bg-white/95 text-brand-900 shadow-lg ring-1 ring-brand-100 transition hover:bg-white sm:grid sm:h-11 sm:w-11">
+                        class="absolute end-4 top-1/2 z-10 hidden -translate-y-1/2 place-items-center rounded-card bg-white text-brand-900 ring-1 ring-brand-100 transition hover:bg-white sm:grid sm:h-11 sm:w-11">
                     <svg class="h-4 w-4 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
                 </button>
             </div>
@@ -84,12 +82,10 @@
                            class="group relative {{ $w }} shrink-0 snap-start overflow-hidden {{ $cardCls }}"
                            aria-label="{{ $collection->name }}">
                             <div class="{{ $aspect }} w-full overflow-hidden">
-                                <img src="{{ $collection->image_path ?: '/placeholder?w=600&h=800&seed='.urlencode($collection->slug).'&label='.urlencode($collection->name) }}"
-                                     alt="{{ $collection->name }}" loading="lazy"
-                                     class="h-full w-full {{ $imgCls }}">
+                                <x-img :src="$collection->image_path ?: '/placeholder?w=600&h=800&seed='.urlencode($collection->slug).'&label='.urlencode($collection->name)" :alt="$collection->name" sizes="24rem" draggable="false" class="h-full w-full {{ $imgCls }}" />
                             </div>
                             @if ($showName)
-                                <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-brand-950/70 via-brand-950/10 to-transparent p-4">
+                                <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-brand-950/70 px-3 py-2.5">
                                     <span class="text-base font-bold text-white">{{ $collection->name }}</span>
                                 </div>
                             @endif

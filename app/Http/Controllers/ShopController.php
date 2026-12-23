@@ -59,7 +59,7 @@ class ShopController extends Controller
 
         // Filter: in-stock only — at least one active variant with stock > 0
         if ($request->boolean('in_stock')) {
-            $query->whereHas('variants', fn ($q) => $q->where('is_active', true)->where('stock', '>', 0));
+            $query->whereHas('variants', fn ($q) => $q->where('is_active', true)->where('stock_qty', '>', 0));
         }
 
         // Sort. «پرفروش» (bestseller) orders by total quantity sold across all
@@ -72,6 +72,8 @@ class ShopController extends Controller
             'cheapest'   => $query->orderBy('price'),
             'popular'    => $query->orderByDesc('views'),
             'bestseller' => $query->withSum('orderItems as sold_qty', 'quantity')->orderByDesc('sold_qty'),
+            // No sort chosen: what can be shown and bought comes first, then newest.
+            ''           => $this->shelfOrder($query)->latest(),
             default      => $query->latest(),
         };
         // Unique tiebreaker so paginated pages never duplicate/skip rows when the
@@ -107,6 +109,19 @@ class ShopController extends Controller
         }
 
         return view('shop.index', $shopData);
+    }
+
+    /** Products with a photo and in stock first (a bundle: every child in stock). */
+    private function shelfOrder(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        $ready = Product::query()->select('id')->whereHas('images')->where(fn ($w) => $w
+            ->where(fn ($p) => $p->where('is_bundle', false)
+                ->whereHas('variants', fn ($v) => $v->where('is_active', true)->where('stock_qty', '>', 0)))
+            ->orWhere(fn ($p) => $p->where('is_bundle', true)->whereHas('bundleItems')
+                ->whereDoesntHave('bundleItems', fn ($i) => $i->whereDoesntHave('variant', fn ($v) => $v
+                    ->where('is_active', true)->whereColumn('stock_qty', '>=', 'bundle_items.quantity')))));
+
+        return $query->orderByRaw('case when products.id in ('.$ready->toSql().') then 0 else 1 end', $ready->getBindings());
     }
 
     /** «بسته‌ها و ست‌ها»: bundle products, then live and upcoming sets. */

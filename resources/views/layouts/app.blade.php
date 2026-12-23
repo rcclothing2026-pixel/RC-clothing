@@ -94,6 +94,7 @@
     @include('partials.promo-bar')
     @include('partials.header')
 
+    @if (session('success') || session('error'))
     <div x-data="{ show: true }" x-show="show" x-cloak
          x-init="setTimeout(() => show = false, 5000)"
          class="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
@@ -110,6 +111,9 @@
             </div>
         @endif
     </div>
+    @endif
+
+    @include('partials.free-ship-widget')
 
     {{-- overflow-x: clip kills any rogue horizontal overflow (a full-bleed
          section, a marquee, a wide grid) that would otherwise push the page
@@ -124,17 +128,15 @@
     @include('partials.bottom-nav')
     @include('partials.popups')
     @include('partials.mini-cart')
-    @include('partials.free-ship-widget')
     @include('partials.bf-bar')
     @include('partials.sell-resume')
 
+    {{-- Cookie notice: a small card above the tab bar (and the product page's buy
+         bar) on phones, a bottom corner on desktop. --}}
     <div id="cookie-banner" x-data="{ show: !localStorage.getItem('cookie_consent') }" x-show="show" x-cloak
-         class="fixed inset-x-0 bottom-0 z-50 border-t border-brand-200 bg-white p-4 text-sm shadow-lg">
-        <div class="mx-auto flex max-w-5xl items-center justify-between gap-4">
-            <p class="text-brand-600">{{ __('We use cookies to improve your experience.') }} <a href="{{ route('page', 'privacy') }}" class="text-accent-600 hover:underline">{{ __('Learn more') }}</a></p>
-            <button @click="localStorage.setItem('cookie_consent', '1'); show = false"
-                    class="shrink-0 rounded-full bg-brand-900 px-5 py-2 text-xs font-bold text-white transition hover:bg-brand-800">{{ __('Accept') }}</button>
-        </div>
+         class="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 flex items-center gap-3 rounded-card border border-brand-200 bg-white p-3 text-brand-900 shadow-lg sm:inset-x-auto sm:start-4 sm:w-96 max-lg:[body:has(#sticky-atc)_&]:bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-4">
+        <p class="min-w-0 flex-1 text-meta">{{ __('We use cookies to improve your experience.') }} <a href="{{ route('page', 'privacy') }}" class="underline underline-offset-4">{{ __('Learn more') }}</a></p>
+        <button type="button" @click="localStorage.setItem('cookie_consent', '1'); show = false" class="btn-secondary shrink-0 !px-4">{{ __('Accept') }}</button>
     </div>
 </body>
 </html>

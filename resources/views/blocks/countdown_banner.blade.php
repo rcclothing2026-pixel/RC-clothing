@@ -57,7 +57,7 @@
                 <div class="flex items-center gap-2 fa-num" dir="ltr">
                     @foreach (['d' => __('Days'), 'h' => __('Hours'), 'm' => __('Mins'), 's' => __('Secs')] as $key => $label)
                         <div class="flex min-w-[3.25rem] flex-col items-center rounded-xl {{ $chipBg }} px-3 py-2">
-                            <span class="text-2xl font-bold leading-none" x-text="fa({{ $key }})">00</span>
+                            <span class="h-section leading-none" x-text="fa({{ $key }})">00</span>
                             <span class="mt-1 text-[10px] {{ $subText }}">{{ $label }}</span>
                         </div>
                     @endforeach
@@ -65,7 +65,7 @@
 
                 @if (($ctaText = ($data['cta_text'] ?? null)) && ($ctaLink = ($data['cta_link'] ?? null)))
                     <a href="{{ $ctaLink }}"
-                       class="rounded-full {{ $style === 'amber' ? 'bg-amber-900 text-white hover:bg-amber-950' : 'bg-white text-brand-900 hover:bg-brand-50' }} px-6 py-2.5 text-sm font-semibold transition">
+                       class="inline-flex min-h-11 items-center rounded-card {{ $style === 'amber' ? 'bg-amber-900 text-white hover:bg-amber-950' : 'bg-white text-brand-900 hover:bg-brand-50' }} px-6 py-2.5 text-sm font-semibold transition">
                         {{ $ctaText }}
                     </a>
                 @endif

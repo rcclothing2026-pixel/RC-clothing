@@ -3,11 +3,11 @@
     $img = ($data['image'] ?? null) ?: '/placeholder?w=1600&h=600&seed=banner';
     $link = $data['link'] ?? null;
 @endphp
-<section class="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-    <{{ $link ? 'a' : 'div' }} @if($link) href="{{ $link }}" @endif class="reveal block overflow-hidden rounded-card ring-1 ring-brand-100">
-        <img src="{{ $img }}" alt="{{ $data['caption'] ?? '' }}" class="{{ $h }} w-full object-cover">
+<section class="section-y mx-auto max-w-7xl px-4 sm:px-6">
+    <{{ $link ? 'a' : 'div' }} @if($link) href="{{ $link }}" @endif class="block overflow-hidden rounded-card ">
+        <x-img :src="$img" :alt="$data['caption'] ?? ''" sizes="(min-width: 1280px) 80rem, 100vw" :eager="$eagerFirst ?? false" class="{{ $h }} w-full object-cover" />
     </{{ $link ? 'a' : 'div' }}>
     @if (!empty($data['caption']))
-        <p class="mt-3 text-center text-sm text-brand-500">{{ $data['caption'] }}</p>
+        <p class="mt-3 text-center text-sm text-brand-600">{{ $data['caption'] }}</p>
     @endif
 </section>

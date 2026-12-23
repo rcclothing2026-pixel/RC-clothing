@@ -46,4 +46,22 @@ class ResponsiveImageTest extends TestCase
             $this->assertNull(\App\Support\ImageOptimizer::srcsetFor($src));
         }
     }
+
+    public function test_a_palette_png_gets_a_real_webp_and_an_empty_one_is_never_used(): void
+    {
+        Storage::fake('public');
+        $img = imagecreate(700, 20); // palette image
+        imagecolorallocate($img, 200, 30, 30);
+        ob_start();
+        imagepng($img);
+        Storage::disk('public')->put('pages/p.png', ob_get_clean());
+
+        $this->assertTrue(\App\Support\ImageOptimizer::optimize('pages/p.png'));
+        $this->assertGreaterThan(0, Storage::disk('public')->size('pages/p.png.webp'));
+        $this->assertGreaterThan(0, Storage::disk('public')->size('pages/p.png.600.webp'));
+
+        Storage::disk('public')->put('pages/q.png', 'x');
+        Storage::disk('public')->put('pages/q.png.webp', '');
+        $this->assertNull(\App\Support\ImageOptimizer::srcsetFor('/storage/pages/q.png'));
+    }
 }

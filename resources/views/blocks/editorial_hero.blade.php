@@ -24,14 +24,14 @@
     $customVh = max(10, min(120, (int) ($data['height_custom'] ?? 55)));
     $heightClass = match ($heightMode) {
         'natural', 'custom' => '',
-        'strip'   => 'min-h-[20vh]',
+        'strip'   => 'min-h-[20svh]',
         'short'   => 'min-h-[40vh]',
         'banner'  => 'min-h-[55vh]',
-        'med'     => 'min-h-[75vh]',
-        default   => 'min-h-screen min-h-dvh',
+        'med'     => 'min-h-[75svh]',
+        default   => 'min-h-[calc(92svh-3.5rem)] md:min-h-dvh',
     };
     // Custom height → inline min-height in vh (no Tailwind purge risk).
-    $heightStyle = $isCustom ? "min-height: {$customVh}vh;" : '';
+    $heightStyle = $isCustom ? "min-height: min({$customVh}vh, calc(92svh - 3.5rem));" : '';
     // Image positioning + fit: natural lays out as block flow (drives the
     // section's height), every other mode covers absolutely from inset-0.
     // Slides are always absolute-positioned (the crossfade slider needs it).
@@ -95,10 +95,10 @@
 
     // Title size presets — fluid across breakpoints.
     $titleSizeMap = [
-        'sm' => 'text-2xl sm:text-3xl md:text-4xl',
-        'md' => 'text-3xl sm:text-4xl md:text-5xl',
-        'lg' => 'text-4xl sm:text-5xl md:text-6xl',
-        'xl' => 'text-4xl sm:text-6xl md:text-7xl lg:text-[88px]',
+        'sm' => 'text-[1.75rem] md:text-[2.5rem]',
+        'md' => 'text-[2rem] md:text-5xl',
+        'lg' => 'text-[2.25rem] md:text-6xl',
+        'xl' => 'text-[2.5rem] md:text-7xl',
     ];
 
     // -------- R-17: full-bleed background + floating PNG overlay --------
@@ -120,14 +120,14 @@
 
 @if (! empty($slides))
     <section data-editorial-hero
-             class="relative w-full overflow-hidden bg-brand-900 {{ $heightClass }}"
+             class="relative w-full overflow-hidden bg-brand-900 {{ $heightClass }} {{ $isNatural ? 'max-md:max-h-[calc(92svh-3.5rem)]' : '' }}"
              style="{{ $sectionStyle }} {{ $heightStyle }}"
              x-data="{
                  i: 0,
                  count: {{ count($slides) }},
                  timer: null,
                  _tx: 0,
-                 start() { if (this.count > 1 && {{ $intervalSec }} > 0) this.timer = setInterval(() => this.next(), {{ $intervalSec * 1000 }}) },
+                 start() { if (this.count > 1 && ! matchMedia('(prefers-reduced-motion: reduce)').matches && {{ $intervalSec }} > 0) this.timer = setInterval(() => this.next(), {{ $intervalSec * 1000 }}) },
                  stop()  { clearInterval(this.timer); this.timer = null },
                  next()  { this.i = (this.i + 1) % this.count },
                  prev()  { this.i = (this.i - 1 + this.count) % this.count },
@@ -145,15 +145,17 @@
              slides then cover-fill that box exactly. Desktop/mobile variants so
              the height matches whichever image is shown. --}}
         @if ($isNatural && $sizerD !== '')
-            <img src="{{ $sizerM }}" alt="" aria-hidden="true" class="invisible block h-auto w-full md:hidden">
-            <img src="{{ $sizerD }}" alt="" aria-hidden="true" class="invisible hidden h-auto w-full md:block">
+            @if ($sizerM === $sizerD)
+                <x-img :src="$sizerD" alt="" aria-hidden="true" sizes="100vw" class="invisible block h-auto w-full" />
+            @else
+                <x-img :src="$sizerM" alt="" aria-hidden="true" sizes="100vw" class="invisible block h-auto w-full md:hidden" />
+                <x-img :src="$sizerD" alt="" aria-hidden="true" sizes="100vw" class="invisible hidden h-auto w-full md:block" />
+            @endif
         @endif
 
         {{-- Full-bleed background image layer (sits BEHIND every slide). --}}
         @if ($bgImage !== '')
-            <img src="{{ $bgImage }}" alt="" aria-hidden="true" loading="lazy"
-                 class="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover"
-                 style="opacity: {{ $bgOpacity / 100 }};">
+            <x-img :src="$bgImage" alt="" aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover" style="opacity: {{ $bgOpacity / 100 }};" />
         @endif
 
         @foreach ($slides as $idx => $slide)
@@ -261,13 +263,27 @@
                     default                            => null,
                 };
 
+                // Copy needs 4.5:1 over any photo, so it gets a band of shade behind
+                // the text only (top, middle or bottom, per breakpoint); the rest of
+                // the photo stays clear. The admin's own slide tint still applies.
+                $hasCopy = $kicker !== '' || $title !== '' || $subtitle !== '';
+                $scrim = function (string $position) use ($isDark): string {
+                    $on = $isDark ? 'rgb(255 255 255 / .72)' : 'color-mix(in srgb, var(--color-brand-950) 60%, transparent)';
+                    $off = $isDark ? 'rgb(255 255 255 / .1)' : 'color-mix(in srgb, var(--color-brand-950) 8%, transparent)';
+
+                    return 'background-image: linear-gradient(to bottom, '.match ($position[0] ?? 'm') {
+                        't' => "$on 55%, $off",
+                        'b' => "$off, $on 45%",
+                        default => "$off, $on 28%, $on 72%, $off",
+                    }.')';
+                };
+
                 // CTA style
                 $ctaCls = match ($slide['cta_style'] ?? 'underline') {
-                    'pill-light'  => 'rounded-full bg-white px-7 py-3 text-sm font-semibold text-brand-900 transition hover:bg-brand-100',
-                    'pill-dark'   => 'rounded-full bg-brand-900 px-7 py-3 text-sm font-semibold text-white transition hover:bg-brand-800',
-                    'pill-accent' => 'rounded-full bg-accent-600 px-7 py-3 text-sm font-semibold text-white transition hover:bg-accent-700',
-                    'ghost'       => 'rounded-full border px-7 py-3 text-sm font-semibold transition hover:bg-white/10 '.($isDark ? 'border-brand-900 text-brand-900' : 'border-white text-white'),
-                    default       => 'inline-block border-b pb-1 text-sm font-medium underline-offset-4 transition hover:opacity-70 sm:text-base '.$textClass.' '.$underlineClass,
+                    'pill-light'  => 'btn-primary !border-white !bg-white !text-brand-900 hover:!bg-brand-100',
+                    'pill-dark'   => 'btn-primary !border-brand-900 !bg-brand-900 hover:!bg-brand-800',
+                    'ghost'       => 'btn-secondary '.($isDark ? '' : '!border-white !text-white hover:!bg-white hover:!text-brand-900'),
+                    default       => 'btn-primary',
                 };
 
                 // Per-slide text padding
@@ -282,16 +298,20 @@
                  @if ($idx > 0) x-cloak @endif
                  class="absolute inset-0">
                 {{-- Per-breakpoint imagery: hidden swap via responsive utility --}}
-                @if ($imgDesktop !== '')
-                    <img src="{{ $imgMobile }}" alt="{{ $title }}"
-                         class="{{ $imgClassMobile }}" style="object-position: {{ $focal }};">
-                    <img src="{{ $imgDesktop }}" alt="{{ $title }}"
-                         class="{{ $imgClassDesktop }}" style="object-position: {{ $focal }};">
+                @if ($imgDesktop !== '' && $imgMobile === $imgDesktop)
+                    <x-img :src="$imgDesktop" :alt="$title" sizes="100vw" :eager="$idx === 0 && ($eagerFirst ?? false)" class="absolute inset-0 h-full w-full object-cover" style="object-position: {{ $focal }};" />
+                @elseif ($imgDesktop !== '')
+                    <x-img :src="$imgMobile" :alt="$title" sizes="100vw" :eager="$idx === 0 && ($eagerFirst ?? false)" class="{{ $imgClassMobile }}" style="object-position: {{ $focal }};" />
+                    <x-img :src="$imgDesktop" :alt="$title" sizes="100vw" class="{{ $imgClassDesktop }}" style="object-position: {{ $focal }};" />
                 @endif
                 @if ($slideOverlayClass)
                     <div class="absolute inset-0 {{ $slideOverlayClass }}"></div>
-                @elseif ($overlayClass)
+                @elseif ($overlayClass && ! $hasCopy)
                     <div class="absolute inset-0 {{ $overlayClass }}"></div>
+                @endif
+                @if ($hasCopy)
+                    <div class="absolute inset-0 md:hidden" style="{{ $scrim((string) ($slide['position_mobile'] ?? 'mc')) }}"></div>
+                    <div class="absolute inset-0 hidden md:block" style="{{ $scrim((string) ($slide['position_desktop'] ?? 'mc')) }}"></div>
                 @endif
 
                 {{-- Whole-slide link: full-bleed anchor beneath the copy (z-5). The
@@ -304,7 +324,7 @@
 
                 {{-- Overlay copy — positioned by per-breakpoint flex alignment --}}
                 <div class="relative z-10 flex h-full min-h-inherit w-full {{ $textPadClass }} {{ $posClasses }} {{ $heightClass }} {{ $slideLink !== '' ? 'pointer-events-none' : '' }}">
-                    <div class="reveal max-w-2xl {{ $textClass }}">
+                    <div class="max-w-2xl {{ $textClass }}">
                         @if ($kicker !== '')
                             <p class="{{ $kickerClass }} text-base tracking-wide sm:text-lg md:text-xl">{{ $kicker }}</p>
                         @endif
@@ -356,19 +376,19 @@
         {{-- Slider chrome: arrows + dots, only when there's more than one slide --}}
         @if (count($slides) > 1)
             <button type="button" @click.stop="prev(); stop()" aria-label="{{ __('Previous') }}"
-                    class="absolute start-4 top-1/2 z-20 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white backdrop-blur-sm transition hover:bg-white/20 sm:start-8">
+                    class="absolute start-4 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-brand-950/55 text-white hover:bg-brand-950/75 md:grid sm:start-8">
                 <svg class="h-5 w-5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
             </button>
             <button type="button" @click.stop="next(); stop()" aria-label="{{ __('Next') }}"
-                    class="absolute end-4 top-1/2 z-20 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white backdrop-blur-sm transition hover:bg-white/20 sm:end-8">
+                    class="absolute end-4 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-brand-950/55 text-white hover:bg-brand-950/75 md:grid sm:end-8">
                 <svg class="h-5 w-5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
             </button>
-            <div class="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 gap-1.5">
+            <div class="absolute bottom-1 left-1/2 z-20 flex -translate-x-1/2">
                 @foreach ($slides as $idx => $_)
-                    <button type="button" @click="i = {{ $idx }}; stop()"
-                            :class="i === {{ $idx }} ? 'bg-white w-6' : 'bg-white/40 w-2'"
-                            class="h-2 rounded-full transition-all"
-                            aria-label="{{ __('Go to slide') }} {{ $idx + 1 }}"></button>
+                    <button type="button" @click="i = {{ $idx }}; stop()" :aria-current="i === {{ $idx }}"
+                            class="grid h-11 min-w-7 place-items-center px-1" aria-label="{{ __('Go to slide') }} {{ $idx + 1 }}">
+                        <span class="h-2 rounded-full shadow transition-all" :class="i === {{ $idx }} ? 'w-6 bg-white' : 'w-2 bg-white/60'"></span>
+                    </button>
                 @endforeach
             </div>
         @endif
@@ -383,20 +403,16 @@
                 <a href="{{ $overlayLink }}" aria-label="{{ __('Banner') }}" data-eh-overlay data-eh-bp="mobile"
                    class="absolute z-20 -translate-x-1/2 -translate-y-1/2 md:hidden"
                    style="left: {{ $ovxM }}{{ $ovu }}; top: {{ $ovyM }}{{ $ovu }}; width: {{ $overlayW }}%;">
-                    <img src="{{ $overlayPng }}" alt="" loading="lazy" class="block w-full">
+                    <x-img :src="$overlayPng" alt="" sizes="50vw" class="block w-full" />
                 </a>
                 <a href="{{ $overlayLink }}" aria-label="{{ __('Banner') }}" data-eh-overlay data-eh-bp="desktop"
                    class="absolute z-20 hidden -translate-x-1/2 -translate-y-1/2 md:block"
                    style="left: {{ $ovxD }}{{ $ovu }}; top: {{ $ovyD }}{{ $ovu }}; width: {{ $overlayW }}%;">
-                    <img src="{{ $overlayPng }}" alt="" loading="lazy" class="block w-full">
+                    <x-img :src="$overlayPng" alt="" sizes="50vw" class="block w-full" />
                 </a>
             @else
-                <img src="{{ $overlayPng }}" alt="" aria-hidden="true" loading="lazy" data-eh-overlay data-eh-bp="mobile"
-                     class="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 md:hidden"
-                     style="left: {{ $ovxM }}{{ $ovu }}; top: {{ $ovyM }}{{ $ovu }}; width: {{ $overlayW }}%;">
-                <img src="{{ $overlayPng }}" alt="" aria-hidden="true" loading="lazy" data-eh-overlay data-eh-bp="desktop"
-                     class="pointer-events-none absolute z-20 hidden -translate-x-1/2 -translate-y-1/2 md:block"
-                     style="left: {{ $ovxD }}{{ $ovu }}; top: {{ $ovyD }}{{ $ovu }}; width: {{ $overlayW }}%;">
+                <x-img :src="$overlayPng" alt="" aria-hidden="true" sizes="50vw" data-eh-overlay data-eh-bp="mobile" class="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 md:hidden" style="left: {{ $ovxM }}{{ $ovu }}; top: {{ $ovyM }}{{ $ovu }}; width: {{ $overlayW }}%;" />
+                <x-img :src="$overlayPng" alt="" aria-hidden="true" sizes="50vw" data-eh-overlay data-eh-bp="desktop" class="pointer-events-none absolute z-20 hidden -translate-x-1/2 -translate-y-1/2 md:block" style="left: {{ $ovxD }}{{ $ovu }}; top: {{ $ovyD }}{{ $ovu }}; width: {{ $overlayW }}%;" />
             @endif
         @endif
     </section>

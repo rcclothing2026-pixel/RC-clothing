@@ -16,14 +16,14 @@
     @php($tabletClass  = 'md:columns-3')
     @php($desktopClass = $desktopCols === 3 ? 'lg:columns-3' : ($desktopCols === 5 ? 'lg:columns-5' : 'lg:columns-4'))
     @php($containerClass = match ($data['container'] ?? 'default') { 'wide' => 'max-w-screen-2xl', 'full' => 'max-w-none', default => 'max-w-7xl' })
-    @php($padClass = match ($data['padding'] ?? 'md') { 'none' => 'py-0', 'sm' => 'py-6', 'lg' => 'py-20 sm:py-28', default => 'py-10 sm:py-12' })
+    @php($padClass = match ($data['padding'] ?? 'md') { 'none' => 'py-0', default => 'section-y section-y-'.($data['padding'] ?? 'md') })
     @php($lookbookGapClass = match ($data['gap'] ?? 'normal') { 'tight' => 'gap-px sm:gap-1', 'wide' => 'gap-3 sm:gap-6', default => 'gap-0.5 sm:gap-3' })
     <section class="mx-auto {{ $containerClass }} {{ $padClass }} px-1.5 sm:px-6">
         @if ($heading = ($data['heading'] ?? null))
             <div class="mb-6 px-3 text-center sm:mb-8 sm:px-0">
-                <h2 class="reveal text-xl font-bold text-brand-900 sm:text-2xl">{{ $heading }}</h2>
+                <h2 class="reveal h-section text-brand-900">{{ $heading }}</h2>
                 @if ($sub = ($data['subtitle'] ?? null))
-                    <p class="reveal mt-2 text-sm text-brand-500">{{ $sub }}</p>
+                    <p class="reveal mt-2 text-sm text-brand-600">{{ $sub }}</p>
                 @endif
             </div>
         @endif
@@ -41,38 +41,24 @@
                 @php($hasPrice = $product->price && (int) $product->price > 0)
                 @php($aspect = $aspectCycle[$i % count($aspectCycle)])
                 <a href="{{ route('product.show', $product) }}"
-                   class="reveal group relative mb-0.5 block break-inside-avoid overflow-hidden rounded-md bg-brand-50 transition active:scale-[0.99] sm:mb-3 sm:rounded-2xl sm:ring-1 sm:ring-brand-100 sm:hover:ring-accent-300">
+                   class="group relative mb-0.5 block break-inside-avoid overflow-hidden rounded-card bg-brand-100 sm:mb-3">
                     @php($_secondaryImg = $product->images->skip(1)->first()?->path)
-                    @php($_lbImg = $product->primary_image_url ?? '/placeholder?w=600&h='.(($i % 3) === 0 ? 800 : (($i % 3) === 1 ? 600 : 700)).'&label='.urlencode($product->name))
-                    @php($_lbSrcset = \App\Support\ImageOptimizer::srcsetFor($_lbImg))
+                    @php($_lbImg = $product->primary_image_url ?? '/placeholder?w=600&h=800&label='.urlencode($product->name))
                     <div class="relative w-full {{ $aspect }} overflow-hidden">
-                        <picture>
-                            @if ($_lbSrcset)
-                                <source type="image/webp" srcset="{{ $_lbSrcset }}" sizes="(min-width: 1024px) 25vw, 50vw">
-                            @endif
-                            <img src="{{ $_lbImg }}"
-                                 alt="{{ $product->name }}"
-                                 loading="lazy" decoding="async"
-                                 class="absolute inset-0 h-full w-full object-cover transition duration-500 sm:group-hover:scale-105 {{ $_secondaryImg ? '[@media(hover:hover)]:group-hover:opacity-0' : '' }}">
-                        </picture>
+                        <x-img :src="$_lbImg" :alt="$product->name" sizes="(min-width: 1024px) 25vw, 50vw" :eager="$i === 0 && ($eagerFirst ?? false)"
+                               class="absolute inset-0 h-full w-full object-cover" />
                         @if ($_secondaryImg)
-                            @php($_lbSrcset2 = \App\Support\ImageOptimizer::srcsetFor($_secondaryImg))
-                            <picture>
-                                @if ($_lbSrcset2)
-                                    <source type="image/webp" srcset="{{ $_lbSrcset2 }}" sizes="(min-width: 1024px) 25vw, 50vw">
-                                @endif
-                                <img src="{{ $_secondaryImg }}" alt="" aria-hidden="true" loading="lazy" decoding="async"
-                                     class="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 pointer-events-none [@media(hover:hover)]:group-hover:opacity-100">
-                            </picture>
+                            <x-img :src="$_secondaryImg" alt="" aria-hidden="true" sizes="(min-width: 1024px) 25vw, 50vw" :hover-only="true"
+                                   class="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-100" />
                         @endif
                     </div>
 
                     {{-- Mobile: always-visible name pill in the corner (touch has
                          no hover state). Desktop: full gradient + name + price
                          that reveals on hover (kept hidden on phones via sm:). --}}
-                    <span class="pointer-events-none absolute end-1.5 bottom-1.5 max-w-[80%] truncate rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm sm:hidden">{{ $product->name }}</span>
+                    <span class="pointer-events-none absolute end-1.5 bottom-1.5 max-w-[80%] truncate bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white sm:hidden">{{ $product->name }}</span>
 
-                    <div class="pointer-events-none absolute inset-x-0 bottom-0 hidden translate-y-2 bg-gradient-to-t from-black/70 via-black/30 to-transparent p-3 opacity-0 transition sm:block sm:group-hover:translate-y-0 sm:group-hover:opacity-100">
+                    <div class="pointer-events-none absolute inset-x-0 bottom-0 hidden bg-black/70 p-3 opacity-0 transition-opacity sm:block sm:group-hover:opacity-100">
                         <p class="line-clamp-1 text-sm font-semibold text-white">{{ $product->name }}</p>
                         @if ($hasPrice)
                             <p class="mt-0.5 text-xs text-white/80 fa-num">{{ $priceLabel }}</p>

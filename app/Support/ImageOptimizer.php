@@ -95,11 +95,11 @@ class ImageOptimizer
             $disk = Storage::disk('public');
             $parts = [];
             foreach (self::WIDTHS as $w) {
-                if ($disk->exists($rel.'.'.$w.'.webp')) {
+                if ($disk->exists($rel.'.'.$w.'.webp') && $disk->size($rel.'.'.$w.'.webp') > 0) {
                     $parts[] = $disk->url($rel.'.'.$w.'.webp').' '.$w.'w';
                 }
             }
-            if ($disk->exists($rel.'.webp')) {
+            if ($disk->exists($rel.'.webp') && $disk->size($rel.'.webp') > 0) { // 0 bytes = failed conversion
                 $parts[] = $disk->url($rel.'.webp').' 1600w';
             }
 
@@ -203,7 +203,15 @@ class ImageOptimizer
             default => null,
         };
 
-        return $img ?: null;
+        if (! $img) {
+            return null;
+        }
+        // GD cannot write a palette PNG as WebP: it saves 0 bytes and still returns true.
+        imagepalettetotruecolor($img);
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+
+        return $img;
     }
 
     /** Translate a public URL (or absolute path) into a disk-relative path. */

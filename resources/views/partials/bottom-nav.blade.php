@@ -9,7 +9,7 @@
     covers the nav while you're buying, and below the drawers (z-50+). Body gets a
     matching padding-bottom (layouts/app) so the footer clears the bar.
 --}}
-@php($tab = 'flex flex-col items-center justify-center gap-1 py-2 text-[10px] font-medium leading-none transition')
+@php($tab = 'flex flex-col items-center justify-center gap-1 min-h-14 py-2 text-xs font-medium leading-none transition')
 <nav aria-label="{{ __('Primary') }}"
      class="fixed inset-x-0 bottom-0 z-30 border-t border-brand-100 bg-paper/95 backdrop-blur lg:hidden"
      style="padding-bottom: env(safe-area-inset-bottom, 0px)">
@@ -38,7 +38,7 @@
             <span class="relative">
                 <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path d="M6 6h15l-1.5 9h-12z"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M6 6 5 3H3"/></svg>
                 <span data-cart-count
-                      class="absolute -top-2 -end-2 grid h-4 w-4 place-items-center rounded-full bg-accent-600 text-[9px] font-bold text-white fa-num {{ ($cartCount ?? 0) > 0 ? '' : 'hidden' }}">{{ (string) ($cartCount ?? 0) }}</span>
+                      class="absolute -top-2 -end-2 grid h-5 min-w-5 place-items-center rounded-full bg-accent-600 px-1 text-xs font-bold text-white fa-num {{ ($cartCount ?? 0) > 0 ? '' : 'hidden' }}">{{ (string) ($cartCount ?? 0) }}</span>
             </span>
             {{ __('Cart') }}
         </a>
@@ -46,7 +46,8 @@
         <a href="{{ auth()->check() ? route('account.index') : route('login') }}" @if(request()->routeIs('account.*') || request()->routeIs('login')) aria-current="page" @endif
            class="{{ $tab }} {{ request()->routeIs('account.*') || request()->routeIs('login') ? 'text-accent-600' : 'text-brand-500' }}">
             <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-            {{ __('Account') }}
+            {{-- short Persian label: «حساب کاربری» wraps in a 64px tab --}}
+            {{ app()->getLocale() === 'fa' ? 'حساب' : 'Account' }}
         </a>
     </div>
 </nav>

@@ -265,7 +265,7 @@
         @endphp
         <a class="ch-hero" href="{{ $s['ctaLink'] ?? '#' }}" style="top:{{ $hTop }}%;left:{{ $hLeft }}%;">
           @if (!empty($s['heroImg']))
-            <img src="{{ $s['heroImg'] }}" alt="" style="width:{{ $hWidth }}px;">
+            <x-img :src="$s['heroImg']" alt="" sizes="400px" :eager="$eagerFirst ?? false" style="width:{{ $hWidth }}px;" />
           @else
             <span class="ch-shape" style="--g:{{ $heroGrad }};width:{{ $hWidth }}px;height:{{ round($hWidth*0.57) }}px;"><i class="p1"></i><i class="p2"></i><i class="p3"></i><i class="p4"></i><i class="l1"></i><i class="l2"></i></span>
           @endif
@@ -306,7 +306,7 @@
             <a class="ch-row" href="{{ $p['link'] ?? '#' }}" style="--i:{{ $loop->index }}">
               <span class="ch-name">{{ $p['name'] ?? '' }}</span>
               <span class="ch-dims">{{ $p['dims'] ?? '' }}</span>
-              <span class="ch-tile" style="background:{{ $tileColor }}">@if ($pImg !== '')<img src="{{ $pImg }}" alt="" loading="lazy" onerror="this.style.display='none'" style="display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;">@endif</span>
+              <span class="ch-tile" style="background:{{ $tileColor }}">@if ($pImg !== '') <x-img :src="$pImg" alt="" sizes="64px" onerror="this.style.display='none'" style="display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;" />@endif</span>
               <span class="ch-no">{{ $p['no'] ?? '' }}</span>
               <span class="ch-plus">+</span>
             </a>

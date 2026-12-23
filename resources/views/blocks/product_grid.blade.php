@@ -40,13 +40,7 @@
         default => 'gap-3 sm:gap-4',
     };
 
-    // Vertical padding on the section
-    $padClass = match ($data['padding'] ?? 'md') {
-        'none' => 'py-0',
-        'sm'   => 'py-6 sm:py-8',
-        'lg'   => 'py-16 sm:py-24',
-        default => 'py-10 sm:py-14',
-    };
+    $padClass = ($data['padding'] ?? 'md') === 'none' ? 'py-0' : 'section-y section-y-'.($data['padding'] ?? 'md');
 @endphp
 
 @if ($products->isNotEmpty())
@@ -59,34 +53,33 @@
              layout always reads as «editorial scroll», never «hero cards».
              Any saved value (incl. legacy 'full') resolves into this band. --}}
             @php($cardWidthClass = match ($cardSize) {
-                'large' => 'w-[60vw] sm:w-[40vw] md:w-[32vw] lg:w-[26vw] xl:w-[24vw]',
-                'med'   => 'w-[50vw] sm:w-[34vw] md:w-[28vw] lg:w-[23vw] xl:w-[20vw]',
-                default => 'w-[44vw] sm:w-[30vw] md:w-[24vw] lg:w-[20vw] xl:w-[18vw]', // compact
+                'large' => 'w-[68vw] sm:w-[40vw] md:w-[31vw] lg:w-[26vw] xl:w-[19rem]',
+                'med'   => 'w-[58vw] sm:w-[34vw] md:w-[28vw] lg:w-[23vw] xl:w-[17rem]',
+                default => 'w-[42vw] sm:w-[30vw] md:w-[24vw] lg:w-[20vw] xl:w-[15rem]', // compact
             })
-            <section class="bg-white {{ $padClass }}">
-                <div class="mx-auto flex {{ $containerClass }} items-end justify-between gap-4 border-t border-brand-100 px-4 py-6 sm:px-6 sm:py-8">
-                    <h2 class="font-display text-lg font-bold uppercase tracking-wide text-brand-900 sm:text-xl">{{ $heading ?: 'Products' }}</h2>
-                    <a href="{{ $shopAllLink }}"
-                       class="shrink-0 border-b border-brand-900 pb-0.5 text-sm font-medium text-brand-900 underline-offset-4 transition hover:opacity-70">{{ __('View All') }}</a>
+            <section class="{{ $padClass }}">
+                <div class="mx-auto mb-4 flex {{ $containerClass }} items-baseline justify-between gap-4 md:mb-6 px-4 sm:px-6">
+                    <h2 class="h-section text-brand-900">{{ $heading ?: __('Products') }}</h2>
+                    <a href="{{ $shopAllLink }}" class="inline-flex min-h-11 shrink-0 items-center text-meta underline underline-offset-4">{{ __('View All') }}</a>
                 </div>
                 <div class="relative">
                     <div id="{{ $carouselId }}"
                          data-chiiaco-marquee data-autoplay="0" data-speed-px="0"
-                         class="overflow-x-auto overscroll-x-contain pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden cursor-grab">
+                         class="cursor-grab overflow-x-auto overscroll-x-contain scroll-px-4 max-md:snap-x max-md:snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                         <div class="flex w-max items-stretch {{ $gapClass }} px-4 sm:px-6">
                             @foreach ($products as $product)
-                                <div class="{{ $cardWidthClass }} shrink-0">
+                                <div class="{{ $cardWidthClass }} shrink-0 snap-start">
                                     <x-product-card :product="$product" :style="$cardStyle" :aspect="$cardAspect" />
                                 </div>
                             @endforeach
                         </div>
                     </div>
                     <button type="button" data-marquee-prev="{{ $carouselId }}" aria-label="{{ __('Previous') }}"
-                            class="absolute start-3 top-[45%] z-10 hidden -translate-y-1/2 place-items-center rounded-full bg-white/95 text-brand-900 shadow-md ring-1 ring-brand-100 transition hover:bg-white sm:grid sm:h-11 sm:w-11">
+                            class="absolute start-3 top-[45%] z-10 hidden -translate-y-1/2 place-items-center rounded-card bg-white text-brand-900 ring-1 ring-brand-200 transition hover:bg-white sm:grid sm:h-11 sm:w-11">
                         <svg class="h-4 w-4 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
                     </button>
                     <button type="button" data-marquee-next="{{ $carouselId }}" aria-label="{{ __('Next') }}"
-                            class="absolute end-3 top-[45%] z-10 hidden -translate-y-1/2 place-items-center rounded-full bg-white/95 text-brand-900 shadow-md ring-1 ring-brand-100 transition hover:bg-white sm:grid sm:h-11 sm:w-11">
+                            class="absolute end-3 top-[45%] z-10 hidden -translate-y-1/2 place-items-center rounded-card bg-white text-brand-900 ring-1 ring-brand-200 transition hover:bg-white sm:grid sm:h-11 sm:w-11">
                         <svg class="h-4 w-4 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
                     </button>
                 </div>
@@ -96,14 +89,14 @@
              container all admin-driven. --}}
         <section class="mx-auto {{ $containerClass }} {{ $padClass }} px-4 sm:px-6">
             @if ($heading !== '')
-                <div class="reveal mb-8 flex items-end justify-between">
-                    <h2 class="text-2xl font-bold text-brand-900">{{ $heading }}</h2>
-                    <a href="{{ $shopAllLink }}" class="text-sm font-medium text-accent-600 hover:underline">{{ __('View All') }}</a>
+                <div class="mx-auto mb-4 flex {{ $containerClass }} items-baseline justify-between gap-4 md:mb-6">
+                    <h2 class="h-section text-brand-900">{{ $heading ?: __('Products') }}</h2>
+                    <a href="{{ $shopAllLink }}" class="inline-flex min-h-11 shrink-0 items-center text-meta underline underline-offset-4">{{ __('View All') }}</a>
                 </div>
             @endif
             <div class="grid {{ $colsMobileClass }} {{ $colsDesktopClass }} {{ $gapClass }}">
                 @foreach ($products as $product)
-                    <div class="reveal"><x-product-card :product="$product" :style="$cardStyle" :aspect="$cardAspect" /></div>
+                    <div><x-product-card :product="$product" :style="$cardStyle" :aspect="$cardAspect" /></div>
                 @endforeach
             </div>
         </section>

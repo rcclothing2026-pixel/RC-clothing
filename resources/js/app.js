@@ -19,10 +19,14 @@ window.productLightbox = function (images) {
             this.index = Math.max(0, Math.min(this.images.length - 1, i || 0));
             this.visible = true;
             document.documentElement.style.overflow = 'hidden';
+            this._back = document.activeElement;
+            setTimeout(() => this.$root.querySelector('[data-lightbox-close]')?.focus(), 60);
         },
         close() {
+            if (!this.visible) return;
             this.visible = false;
             document.documentElement.style.overflow = '';
+            this._back?.focus({ preventScroll: true });
         },
         // RTL convention: visual «next» button advances toward index+1.
         next() { if (this.images.length > 1) this.index = (this.index + 1) % this.images.length; },
@@ -57,10 +61,14 @@ window.miniCart = function () {
             if (payload) this.state = Object.assign({}, this.state, payload);
             this.visible = true;
             document.documentElement.style.overflow = 'hidden';
+            this._back = document.activeElement;
+            setTimeout(() => this.$root.querySelector('[data-lightbox-close]')?.focus(), 60);
         },
         close() {
+            if (!this.visible) return;
             this.visible = false;
             document.documentElement.style.overflow = '';
+            this._back?.focus({ preventScroll: true });
         },
     };
 };
@@ -73,6 +81,7 @@ document.addEventListener('submit', function (e) {
     const action = form.getAttribute('action') || '';
     if (!/\/cart\/add(\?|$)/.test(action)) return;
     if (form.dataset.bypassMiniCart === '1') return;
+    if (e.defaultPrevented) return;
 
     e.preventDefault();
     const btn = form.querySelector('button[type="submit"], button:not([type])');
@@ -103,6 +112,33 @@ document.addEventListener('submit', function (e) {
     .catch(() => {
         form.dataset.bypassMiniCart = '1';
         form.submit();
+    });
+});
+
+// x-dialog="open": for drawers. Moves focus in on open (to [data-close] when
+// there is one), keeps Tab inside, and hands focus back on close.
+Alpine.directive('dialog', (el, { expression }, { effect, evaluateLater }) => {
+    const read = evaluateLater(expression);
+    const focusables = () => [...el.querySelectorAll('a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])')]
+        .filter((n) => n.getClientRects().length);
+    let from = null;
+    let open = false;
+    effect(() => read((value) => {
+        if (value && !open) {
+            from = document.activeElement;
+            setTimeout(() => (el.querySelector('[data-close]') || focusables()[0])?.focus(), 60);
+        } else if (!value && open && (el.contains(document.activeElement) || document.activeElement === document.body)) {
+            from?.focus?.();
+        }
+        open = !!value;
+    }));
+    el.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        const f = focusables();
+        const edge = e.shiftKey ? f[0] : f[f.length - 1];
+        if (document.activeElement !== edge) return;
+        e.preventDefault();
+        (e.shiftKey ? f[f.length - 1] : f[0])?.focus();
     });
 });
 
@@ -318,28 +354,39 @@ function initProduct() {
     const root = document.querySelector('[data-product]');
     if (!root) return;
 
-    // Gallery thumbnails — tracks the active index for the lightbox.
-    const main = root.querySelector('[data-main-image]');
+    // Gallery: a scroll-snap track (swipe on phones); thumbnails scroll it.
+    const track = root.querySelector('[data-lightbox-trigger]');
+    const slides = track ? [...track.querySelectorAll('[data-slide-image]')] : [];
+    const thumbs = [...root.querySelectorAll('[data-thumb]')];
+    const position = root.querySelector('[data-gallery-position]');
+    const fa = document.documentElement.lang === 'fa';
+    const num = (n) => Number(n).toLocaleString(fa ? 'fa-IR' : 'en-US');
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     let activeIndex = 0;
-    root.querySelectorAll('[data-thumb]').forEach((btn) => {
+    const setActive = (i) => {
+        activeIndex = i;
+        thumbs.forEach((b, n) => b.setAttribute('aria-current', n === i ? 'true' : 'false'));
+        if (position) position.textContent = `${num(i + 1)} / ${num(slides.length)}`;
+    };
+    thumbs.forEach((btn) => {
         btn.addEventListener('click', () => {
-            if (main) main.src = btn.dataset.thumb;
-            activeIndex = parseInt(btn.dataset.thumbIndex || '0', 10);
-            root.querySelectorAll('[data-thumb]').forEach((b) =>
-                b.classList.remove('ring-2', 'ring-brand-800')
-            );
-            btn.classList.add('ring-2', 'ring-brand-800');
+            const i = parseInt(btn.dataset.thumbIndex || '0', 10);
+            // offsetLeft differences carry the sign RTL scrolling needs.
+            track?.scrollTo({ left: slides[i].offsetLeft - slides[0].offsetLeft, behavior: still.matches ? 'auto' : 'smooth' });
+            setActive(i);
         });
     });
+    track?.addEventListener('scroll', () => {
+        const i = Math.round(Math.abs(track.scrollLeft) / track.clientWidth);
+        if (i !== activeIndex && slides[i]) setActive(i);
+    }, { passive: true });
 
-    // Click the main image (or its wrapper) → open the lightbox at the
-    // currently-selected gallery index.
-    const trigger = root.querySelector('[data-lightbox-trigger]');
-    if (trigger) {
-        trigger.addEventListener('click', () => {
-            window.dispatchEvent(new CustomEvent('open-lightbox', { detail: { index: activeIndex } }));
-        });
-    }
+    // Click the photo (or Enter on it) opens the lightbox at the current image.
+    const openLightbox = () => window.dispatchEvent(new CustomEvent('open-lightbox', { detail: { index: activeIndex } }));
+    track?.addEventListener('click', openLightbox);
+    track?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(); }
+    });
 
     // Variant catalogue for resolving color+size -> variant id.
     let variants = [];
@@ -357,6 +404,21 @@ function initProduct() {
 
     const needsSize = !!root.querySelector('[data-sizes]');
     const needsColor = !!root.querySelector('[data-colors]');
+    const msg = root.dataset;
+
+    // «Add» with something missing: say what, mark the picker and bring it into view.
+    function askForChoice() {
+        const missing = [needsColor && !selection.color && '[data-colors]', needsSize && !selection.size && '[data-sizes]'].filter(Boolean);
+        const target = root.querySelector(missing[0] || '[data-sizes], [data-colors]');
+        if (note) {
+            note.textContent = missing.length > 1 ? msg.msgBoth : missing[0] === '[data-colors]' ? msg.msgColor : msg.msgSize;
+            note.classList.remove('hidden');
+        }
+        missing.forEach((m) => root.querySelector(m)?.setAttribute('data-invalid', 'true'));
+        if (!target) return;
+        target.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
+        target.querySelector('button')?.focus({ preventScroll: true });
+    }
 
     function resolveVariant() {
         return variants.find(
@@ -384,7 +446,7 @@ function initProduct() {
                     (selection.color ? v.color === selection.color : true) &&
                     v.stock > 0
                 );
-                btn.classList.toggle('opacity-40', !available);
+                btn.classList.toggle('!border-dashed', !available);
                 btn.classList.toggle('line-through', !available);
             });
         }
@@ -393,7 +455,7 @@ function initProduct() {
             colorWrap.querySelectorAll('[data-color]').forEach((btn) => {
                 const col = btn.dataset.color;
                 const available = variants.some((v) => v.color === col && v.stock > 0);
-                btn.classList.toggle('opacity-40', !available);
+                btn.classList.toggle('!border-dashed', !available);
                 btn.classList.toggle('line-through', !available);
             });
         }
@@ -403,9 +465,11 @@ function initProduct() {
         const ready =
             (!needsColor || selection.color) && (!needsSize || selection.size);
         markUnavailable();
+        // A «back in stock» confirmation stays on screen until the shopper picks something else.
+        const keepNotice = bisForm?.querySelector('[data-bis-status]');
         if (!ready) {
             if (variantInput) variantInput.value = '';
-            if (bisForm) bisForm.classList.add('hidden');
+            if (bisForm && !keepNotice) bisForm.classList.add('hidden');
             return;
         }
         const variant = resolveVariant();
@@ -413,7 +477,7 @@ function initProduct() {
             if (variantInput) variantInput.value = '';
             if (addBtn) addBtn.disabled = true;
             if (note) {
-                note.textContent = 'This colour and size combination is unavailable.';
+                note.textContent = msg.msgOos;
                 note.classList.remove('hidden');
             }
             // Show back-in-stock form for the specific out-of-stock variant
@@ -426,14 +490,14 @@ function initProduct() {
         if (variantInput) variantInput.value = variant.id;
         if (addBtn) addBtn.disabled = false;
         if (note) note.classList.add('hidden');
-        if (bisForm) bisForm.classList.add('hidden');
+        if (bisForm && !keepNotice) bisForm.classList.add('hidden');
 
         // Stock urgency
         const ind = root.querySelector('#stock-indicator');
-        const msg = root.querySelector('#stock-msg span');
-        if (ind && msg) {
+        const stockText = root.querySelector('#stock-msg span');
+        if (ind && stockText) {
             if (variant.stock > 0 && variant.stock <= 5) {
-                msg.textContent = 'Only ' + variant.stock + ' left in stock';
+                stockText.textContent = msg.msgLeft.replace(':n', num(variant.stock));
                 ind.classList.remove('hidden');
             } else {
                 ind.classList.add('hidden');
@@ -453,6 +517,9 @@ function initProduct() {
                     .querySelectorAll(`[data-${attr}]`)
                     .forEach((b) => b.removeAttribute('data-active'));
                 btn.setAttribute('data-active', 'true');
+                container.querySelectorAll(`[data-${attr}]`).forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+                container.removeAttribute('data-invalid');
+                note?.classList.add('hidden');
                 selection[attr] = btn.dataset[attr];
                 refresh();
             });
@@ -460,65 +527,19 @@ function initProduct() {
     });
 
     // Block submit until a valid in-stock variant is chosen.
-    root.querySelector('[data-cart-form]')?.addEventListener('submit', (e) => {
+    const cartForm = root.querySelector('[data-cart-form]');
+    cartForm?.addEventListener('submit', (e) => {
         if (!variantInput || !variantInput.value) {
             e.preventDefault();
-            if (note) {
-                note.textContent = 'Please select a colour and size.';
-                note.classList.remove('hidden');
-            }
+            askForChoice();
         }
     });
 
-    // Mobile sticky add-to-cart bar
-    const stickyBar = document.getElementById('sticky-atc');
-    const stickyBtn = document.getElementById('sticky-atc-btn');
-    const stickyLabel = document.getElementById('sticky-variant-label');
-    if (stickyBar && stickyBtn) {
-        const cartForm = root.querySelector('[data-cart-form]');
-        // Show sticky bar on mobile (slide up) if product has variants or is in stock
-        if (needsColor || needsSize) {
-            requestAnimationFrame(() => stickyBar.classList.remove('translate-y-full'));
-        }
-        // Sync sticky button state with main add-to-cart
-        const origRefresh = refresh;
-        refresh = function () {
-            origRefresh.apply(this, arguments);
-            const ready =
-                (!needsColor || selection.color) && (!needsSize || selection.size);
-            if (ready) {
-                const variant = resolveVariant();
-                if (variant && variant.stock > 0) {
-                    stickyBtn.disabled = false;
-                    if (stickyLabel) stickyLabel.textContent =
-                        [selection.color, selection.size].filter(Boolean).join(' — ');
-                } else {
-                    stickyBtn.disabled = true;
-                    if (stickyLabel) stickyLabel.textContent = 'Sold Out';
-                }
-            } else {
-                stickyBtn.disabled = true;
-                if (stickyLabel) stickyLabel.textContent = 'Please select a colour and size';
-            }
-        };
-        // Sticky ATC triggers the real cart form
-        const qtyInput = cartForm?.querySelector('#qty-input');
-        stickyBtn.addEventListener('click', () => {
-            if (!variantInput || !variantInput.value) {
-                if (note) {
-                    note.textContent = 'Please select a colour and size.';
-                    note.classList.remove('hidden');
-                }
-                return;
-            }
-            const stickyDisplay = document.getElementById('sticky-qty-display');
-            if (stickyDisplay && qtyInput) {
-                const persianToNum = (s) => parseInt(s.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)), 10);
-                qtyInput.value = persianToNum(stickyDisplay.textContent);
-            }
-            cartForm?.requestSubmit();
-        });
-    }
+    // The sticky bar's button submits the real form (not its own too, which added twice).
+    document.getElementById('sticky-atc-btn')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        cartForm?.requestSubmit();
+    });
 
     // Auto-select any option group that has a single choice (one-size or
     // single-colour products), so the shopper doesn't have to click the only
@@ -529,6 +550,7 @@ function initProduct() {
         const btns = container.querySelectorAll(`[data-${attr}]`);
         if (btns.length === 1) {
             btns[0].setAttribute('data-active', 'true');
+            btns[0].setAttribute('aria-pressed', 'true');
             selection[attr] = btns[0].dataset[attr];
         }
     });
@@ -703,7 +725,8 @@ function initQuantityStepper() {
     const stickyPlus = document.getElementById('sticky-qty-plus');
     const stickyDisplay = document.getElementById('sticky-qty-display');
 
-    const fmtQty = (n) => String(n);
+    const fmtQty = (n) => document.documentElement.lang === 'fa'
+        ? String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]) : String(n);
 
     let qty = 1;
     const update = () => {
@@ -771,28 +794,69 @@ function initCartSteppers() {
 }
 
 /* ---------------------------------------------------------------------------
-   Mobile shop filter drawer toggle.
+   Shop filter sheet and category chips. Everything is delegated because the AJAX
+   filter replaces #shop-frame, sheet included.
 --------------------------------------------------------------------------- */
 function initShopFilterDrawer() {
-    const btn = document.getElementById('filter-toggle');
-    const drawer = document.getElementById('filter-drawer');
-    const backdrop = document.getElementById('filter-backdrop');
-    if (!btn || !drawer) return;
-
-    const open = () => {
-        drawer.classList.remove('translate-y-full');
-        backdrop?.classList.remove('hidden');
-        document.body.style.overflow = 'hidden';
+    const drawer = () => document.getElementById('filter-drawer');
+    const isOpen = () => drawer()?.hasAttribute('data-open');
+    const set = (open) => {
+        const d = drawer();
+        const btn = document.getElementById('filter-toggle');
+        if (!d || open === isOpen()) return;
+        d.toggleAttribute('data-open', open);
+        document.getElementById('filter-backdrop')?.classList.toggle('hidden', !open);
+        btn?.setAttribute('aria-expanded', String(open));
+        document.body.style.overflow = open ? 'hidden' : '';
+        // Focus in once the sheet is visible; back to the button on close.
+        if (open) setTimeout(() => d.querySelector('[data-filter-close]')?.focus(), 60);
+        else btn?.focus({ preventScroll: true });
     };
-    const close = () => {
-        drawer.classList.add('translate-y-full');
-        backdrop?.classList.add('hidden');
-        document.body.style.overflow = '';
-    };
 
-    btn.addEventListener('click', open);
-    backdrop?.addEventListener('click', close);
-    drawer.querySelector('[data-filter-close]')?.addEventListener('click', close);
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('#filter-toggle')) set(true);
+        else if (e.target.closest('[data-filter-close], #filter-backdrop')) set(false);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (!isOpen()) return;
+        if (e.key === 'Escape') { set(false); return; }
+        if (e.key !== 'Tab') return;
+        const f = [...drawer().querySelectorAll('a[href], button, input:not([type="hidden"])')];
+        const edge = e.shiftKey ? f[0] : f[f.length - 1];
+        if (document.activeElement === edge) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+    });
+    window.addEventListener('shop-loading', () => set(false));
+
+    // «Show N products»: ask the server what the current choices would give.
+    let timer = null;
+    let seq = 0;
+    document.addEventListener('change', (e) => {
+        const form = e.target.closest('[data-filter-form]');
+        if (!form) return;
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+            const params = new URLSearchParams(new FormData(form));
+            for (const [k, v] of [...params]) if (v === '') params.delete(k);
+            const mine = ++seq;
+            try {
+                const res = await fetch(`${form.getAttribute('action')}?${params}`, { headers: { 'Accept': 'text/html' } });
+                const next = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('[data-shop-show]');
+                const button = form.querySelector('[data-shop-show]');
+                if (next && button && mine === seq) button.textContent = next.textContent;
+            } catch { /* the button still submits */ }
+        }, 250);
+    });
+
+    // Keep the active category chip in view inside its scrolling row.
+    const showChip = () => {
+        const row = document.querySelector('[data-category-chips]');
+        const chip = row?.querySelector('[aria-current]');
+        if (!chip) return;
+        const r = row.getBoundingClientRect(), c = chip.getBoundingClientRect();
+        row.scrollLeft += (c.left + c.width / 2) - (r.left + r.width / 2);
+    };
+    showChip();
+    window.addEventListener('shop-swapped', showChip);
 }
 
 /* ---------------------------------------------------------------------------
@@ -832,22 +896,16 @@ function initRecentlyViewed() {
     const items = load().filter((i) => !root || i.id !== root.dataset.productId);
     if (items.length < 2) return;
 
-    const persianPrice = (n) => {
-        if (!n || isNaN(n)) return '';
-        return Number(n).toLocaleString('en-US') + ' Toman';
-    };
+    // Stored prices are the server-formatted string; older entries hold a bare number.
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
     grid.innerHTML = items.slice(0, 4).map((item) => `
-        <a href="${item.url}" class="group block overflow-hidden rounded-2xl bg-white ring-1 ring-brand-100 transition hover:ring-brand-300">
-            <div class="aspect-[3/4] overflow-hidden bg-brand-50">
-                ${item.image
-                    ? `<img src="${item.image}" alt="${item.name}" class="h-full w-full object-cover transition group-hover:scale-105">`
-                    : `<div class="h-full w-full bg-brand-100"></div>`}
+        <a href="${esc(item.url)}" class="block min-w-0">
+            <div class="aspect-[3/4] bg-brand-100">
+                ${item.image ? `<img src="${esc(item.image)}" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover">` : ''}
             </div>
-            <div class="p-3">
-                <p class="truncate text-xs font-semibold text-brand-800">${item.name}</p>
-                ${item.price ? `<p class="mt-1 text-xs text-brand-500 fa-num">${persianPrice(item.price)}</p>` : ''}
-            </div>
+            <p class="mt-3 max-h-12 overflow-hidden text-[0.9375rem] font-medium leading-6 text-brand-900">${esc(item.name)}</p>
+            ${/[^0-9.]/.test(item.price || '') ? `<p class="mt-1 text-[0.9375rem] text-brand-700 fa-num">${esc(item.price)}</p>` : ''}
         </a>
     `).join('');
 
@@ -855,42 +913,37 @@ function initRecentlyViewed() {
 }
 
 /* ---------------------------------------------------------------------------
-   Shop search autocomplete — debounced fetch from /search/suggest.
+   Shop search autocomplete — debounced fetch from /search/suggest. Delegated:
+   the search box lives in the filter sheet, which the AJAX filter replaces.
 --------------------------------------------------------------------------- */
 function initSearchAutocomplete() {
-    const wrap = document.querySelector('[data-search-autocomplete]');
-    if (!wrap) return;
-
-    const input = wrap.querySelector('input[name="q"]');
-    const list = wrap.querySelector('#search-suggestions');
-    if (!input || !list) return;
-
+    const box = (input) => input.closest('[data-search-autocomplete]')?.querySelector('#search-suggestions');
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     let timer = null;
+    const hide = (list) => { list.classList.add('hidden'); list.innerHTML = ''; };
 
-    const hide = () => { list.classList.add('hidden'); list.innerHTML = ''; };
-    const show = (items) => {
-        if (!items.length) { hide(); return; }
-        list.innerHTML = items.map((item) =>
-            `<li><a href="${item.url}" class="block px-4 py-2.5 text-sm text-brand-800 transition hover:bg-brand-50 hover:text-accent-600">${item.name}</a></li>`
-        ).join('');
-        list.classList.remove('hidden');
-    };
-
-    input.addEventListener('input', () => {
+    document.addEventListener('input', (e) => {
+        if (!e.target.matches('[data-search-autocomplete] input[name="q"]')) return;
+        const list = box(e.target);
         clearTimeout(timer);
-        const q = input.value.trim();
-        if (q.length < 2) { hide(); return; }
+        const q = e.target.value.trim();
+        if (q.length < 2) { hide(list); return; }
         timer = setTimeout(async () => {
             try {
                 const res = await fetch(`/search/suggest?q=${encodeURIComponent(q)}`);
-                const data = await res.json();
-                show(data);
-            } catch { hide(); }
+                const items = await res.json();
+                if (!items.length) { hide(list); return; }
+                list.innerHTML = items.map((item) =>
+                    `<li><a href="${esc(item.url)}" class="flex min-h-11 items-center px-3 text-sm text-brand-900 hover:bg-brand-50">${esc(item.name)}</a></li>`
+                ).join('');
+                list.classList.remove('hidden');
+            } catch { hide(list); }
         }, 220);
     });
-
-    input.addEventListener('blur', () => setTimeout(hide, 150));
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+    document.addEventListener('focusout', (e) => {
+        const wrap = e.target.closest?.('[data-search-autocomplete]');
+        if (wrap && !wrap.contains(e.relatedTarget)) setTimeout(() => hide(wrap.querySelector('#search-suggestions')), 150);
+    });
 }
 
 document.addEventListener('DOMContentLoaded', () => {

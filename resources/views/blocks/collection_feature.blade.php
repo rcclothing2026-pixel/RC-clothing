@@ -26,7 +26,7 @@
     {{-- Build a "mobile-aspect lg:desktop-aspect" string by prefixing the desktop class --}}
     @php($imageRatio = $mobileRatio.' '.str_replace(['aspect-[4/5]','aspect-[3/4]','aspect-[2/3]','aspect-square','aspect-[4/3]'], ['lg:aspect-[4/5]','lg:aspect-[3/4]','lg:aspect-[2/3]','lg:aspect-square','lg:aspect-[4/3]'], $desktopRatio))
     @php($containerClass = match ($data['container'] ?? 'default') { 'wide' => 'max-w-screen-2xl', 'full' => 'max-w-none', default => 'max-w-7xl' })
-    @php($padClass = match ($data['padding'] ?? 'md') { 'none' => 'py-0', 'sm' => 'py-6', 'lg' => 'py-20 sm:py-28', default => 'py-14 sm:py-20' })
+    @php($padClass = match ($data['padding'] ?? 'md') { 'none' => 'py-0', default => 'section-y section-y-'.($data['padding'] ?? 'md') })
     @php($collectionUrl = route('shop.index', ['collection' => $collection->slug]))
     @php($imageOverride = trim((string) ($data['image_override'] ?? '')))
     @php($imageSrc = $imageOverride ?: ($collection->image_path ?: ($items->first()?->primary_image_url) ?: '/placeholder?w=900&h=1100&label='.urlencode($collection->name)))
@@ -57,23 +57,21 @@
                         @foreach ($items as $p)
                             @php($_secondaryImg = $p->images->skip(1)->first()?->path)
                             <a href="{{ route('product.show', $p) }}"
-                               class="group block overflow-hidden rounded-xl bg-brand-50 ring-1 ring-brand-100 transition hover:ring-accent-300">
+                               class="group block overflow-hidden rounded-card bg-white">
                                 <div class="relative aspect-[3/4] overflow-hidden">
-                                    <img src="{{ $p->primary_image_url ?? '/placeholder?w=300&h=400&label='.urlencode($p->name) }}"
-                                         alt="{{ $p->name }}" loading="lazy"
-                                         class="h-full w-full object-cover transition duration-500 group-hover:scale-105 {{ $_secondaryImg ? '[@media(hover:hover)]:group-hover:opacity-0' : '' }}">
+                                    <x-img :src="$p->primary_image_url ?? '/placeholder?w=300&h=400&label='.urlencode($p->name)" :alt="$p->name" sizes="(min-width: 1024px) 15vw, 50vw" class="h-full w-full object-cover" />
                                     @if ($_secondaryImg)
-                                        <img src="{{ $_secondaryImg }}" alt="" aria-hidden="true" loading="lazy"
-                                             class="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 pointer-events-none [@media(hover:hover)]:group-hover:opacity-100">
+                                        <x-img :src="$_secondaryImg" alt="" aria-hidden="true" :hover-only="true" sizes="(min-width: 1024px) 15vw, 50vw"
+                                               class="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-100" />
                                     @endif
                                 </div>
                                 <div class="p-2.5">
                                     <p class="line-clamp-1 text-xs font-medium text-brand-800">{{ $p->name }}</p>
                                     @if ($p->price && (int) $p->price > 0)
-                                        <p class="mt-0.5 text-[11px] font-bold text-accent-600 fa-num">{{ $p->formattedPrice() }}</p>
+                                        <p class="mt-0.5 text-xs font-bold text-accent-600 fa-num">{{ $p->formattedPrice() }}</p>
                                     @endif
                                     @if ($showSummary && filled($p->summary))
-                                        <p class="mt-1 line-clamp-2 text-[11px] leading-5 text-brand-500">{{ \Illuminate\Support\Str::limit(strip_tags($p->summary), 60) }}</p>
+                                        <p class="mt-1 line-clamp-2 text-xs leading-5 text-brand-600">{{ \Illuminate\Support\Str::limit(strip_tags($p->summary), 60) }}</p>
                                     @endif
                                 </div>
                             </a>
@@ -82,7 +80,7 @@
                 @endif
 
                 <a href="{{ $collectionUrl }}"
-                   class="mt-8 inline-flex items-center gap-1.5 rounded-full bg-brand-900 px-7 py-3 text-sm font-semibold text-white transition hover:bg-brand-800 active:scale-[0.98]">
+                   class="btn-primary mt-6">
                     {{ $ctaText }}
                     <svg aria-hidden="true" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
                 </a>

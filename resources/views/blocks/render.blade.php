@@ -8,6 +8,8 @@
      Auth visibility is enforced server-side so guest-only marketing CTAs
      don't leak into the HTML for logged-in users (and vice versa). --}}
 @php($type = $block['type'] ?? null)
+{{-- Only the page's first block may load its first image eagerly. --}}
+@php($eagerFirst = isset($loop) && $loop->first)
 @php($vis  = (string) ($block['_v'] ?? 'all'))
 @php($bid  = (string) ($block['_bid'] ?? ''))
 @if ($type && view()->exists('blocks.'.$type))
@@ -34,11 +36,11 @@
         @endif
         <div @if ($bid) data-bid="{{ $bid }}" @endif style="{{ $wrapStyle }}">
             @if ($vis === 'desktop')
-                <div class="hidden md:block">@include('blocks.'.$type, ['data' => (array) ($block['data'] ?? [])])</div>
+                <div class="hidden md:block">@include('blocks.'.$type, ['data' => (array) ($block['data'] ?? []), 'eagerFirst' => $eagerFirst])</div>
             @elseif ($vis === 'mobile')
-                <div class="md:hidden">@include('blocks.'.$type, ['data' => (array) ($block['data'] ?? [])])</div>
+                <div class="md:hidden">@include('blocks.'.$type, ['data' => (array) ($block['data'] ?? []), 'eagerFirst' => $eagerFirst])</div>
             @else
-                @include('blocks.'.$type, ['data' => (array) ($block['data'] ?? [])])
+                @include('blocks.'.$type, ['data' => (array) ($block['data'] ?? []), 'eagerFirst' => $eagerFirst])
             @endif
         </div>
     @endif

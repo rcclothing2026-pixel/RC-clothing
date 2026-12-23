@@ -2,28 +2,21 @@
         x-data="{ navOpen: false, searchOpen: false }"
         x-effect="document.documentElement.style.overflow = navOpen ? 'hidden' : ''"
         @open-search.window="searchOpen = true; navOpen = false"
-        @keydown.escape.window="navOpen = false; searchOpen = false"
-        {{-- NOTE: no backdrop-blur here. backdrop-filter makes the header the
-             containing block for position:fixed descendants, which collapses the
-             mobile drawer + scrim (fixed inset-y-0) to the header's own height
-             instead of the viewport. Near-opaque bg instead of blur. --}}
-        class="sticky top-0 z-50 border-b border-brand-100 bg-paper/95 transition-colors duration-300">
-    {{-- Layout: mobile = flex row (hamburger · logo · search · actions). On lg+
-         switches to a 3-column grid (nav · CENTERED wordmark · search+actions)
-         so the wordmark sits dead-centre regardless of nav width. --}}
-    {{-- Desktop centring uses pure flex (NO grid, no display-switching): the
-         nav and the search/actions groups each take `lg:flex-1`, and the logo
-         sits between them at natural width → dead-centre, always on one row.
-         Explicit `lg:order-*` fixes the visual order regardless of DOM order. --}}
-    <div class="mx-auto flex max-w-7xl items-center gap-4 px-4 py-2.5 sm:px-6 lg:gap-6 lg:py-2.5">
-        {{-- Mobile menu toggle (mobile only; sits before logo in flex order) --}}
-        <button type="button" @click="navOpen = true" :aria-expanded="navOpen" aria-label="{{ __('Menu') }}" class="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-brand-700 ring-1 ring-brand-200 lg:hidden">
-            <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-        </button>
+        @open-menu.window="navOpen = true; searchOpen = false"
+        :class="navOpen && '!z-[70]'"
+        @keydown.escape.window="if (searchOpen) $refs.searchBtn.focus(); navOpen = false; searchOpen = false"
+        {{-- No backdrop-blur: it would make the header the containing block of
+             the fixed drawer inside it. One line at every width; full nav from xl. --}}
+        class="sticky top-0 z-50 whitespace-nowrap border-b border-brand-100 bg-paper text-brand-900 transition-colors duration-200">
+    <div class="mx-auto flex h-14 max-w-7xl items-center px-2 sm:px-4 xl:h-16 xl:gap-4 xl:px-6">
+        <div class="flex flex-1 items-center xl:hidden">
+            <button type="button" @click="navOpen = true" :aria-expanded="navOpen" aria-label="{{ __('Menu') }}" class="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-brand-800 hover:bg-brand-100">
+                <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            </button>
+        </div>
 
-        {{-- Logo — inline on mobile; centred between the two flex-1 groups on lg+ --}}
-        <a href="{{ route('home') }}" class="shrink-0 lg:order-2">
-            <x-brand-logo class="text-brand-900" />
+        <a href="{{ route('home') }}" class="flex min-h-11 shrink-0 items-center xl:order-2">
+            <x-brand-logo class="text-inherit" :adaptive="true" />
         </a>
 
         {{-- Primary nav (admin-managed menu, else default: shop + categories).
@@ -31,13 +24,13 @@
              grid where each card pulls its image from the matching Category by
              URL slug (no schema change). Non-category children show as labels. --}}
         @php($headerMenu = \App\Models\MenuItem::for('header'))
-        <nav class="hidden items-center gap-1 lg:order-1 lg:flex lg:flex-1 lg:justify-start">
+        <nav class="hidden items-center gap-1 xl:order-1 xl:flex xl:flex-1 xl:justify-start">
             @if ($headerMenu->isNotEmpty())
                 @foreach ($headerMenu as $item)
                     @php($__active = trim(request()->path(), '/') === trim((string) parse_url($item->url, PHP_URL_PATH), '/'))
                     @if ($item->children->isNotEmpty())
                         <div class="group static">
-                            <a href="{{ $item->url }}" @if($__active) aria-current="page" @endif class="relative inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium transition hover:bg-brand-100 {{ $__active ? 'text-accent-600' : 'text-brand-700' }}">
+                            <a href="{{ $item->url }}" @if($__active) aria-current="page" @endif class="relative inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-2.5 text-sm font-medium 2xl:px-3 transition hover:bg-brand-100 {{ $__active ? 'text-accent-600' : 'text-brand-700' }}">
                                 {{ $item->label }}
                                 <svg aria-hidden="true" class="h-3.5 w-3.5 text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
                                 {{-- Invisible hover-bridge spanning the gap between the trigger
@@ -46,7 +39,7 @@
                                 <span aria-hidden="true" class="absolute inset-x-0 top-full h-5"></span>
                             </a>
                             {{-- Mega panel: full-width below the header bar --}}
-                            <div data-solid class="invisible absolute inset-x-0 top-full z-40 translate-y-1 border-t border-brand-100 bg-white opacity-0 shadow-xl transition group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+                            <div data-solid class="invisible absolute inset-x-0 top-full z-40 whitespace-normal translate-y-1 border-t border-brand-100 bg-white opacity-0 shadow-xl transition group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
                                 <div class="mx-auto max-w-7xl px-6 py-8 sm:px-10">
                                     {{-- Resolve each child's image: its own uploaded image wins,
                                          else the matching shop category's photo (by URL slug), else
@@ -73,10 +66,10 @@
                                                     <li>
                                                         <a href="{{ $kid['url'] }}"
                                                            @if ($kid['img'] !== '') @mouseenter="img = @js($kid['img']); label = @js($kid['label'])" @endif
-                                                           class="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-brand-700 transition hover:bg-brand-50 hover:text-accent-600">
+                                                           class="flex items-center justify-between whitespace-nowrap rounded-lg px-2 py-2.5 text-sm font-medium 2xl:px-3 text-brand-700 transition hover:bg-brand-50 hover:text-accent-600">
                                                             <span>{{ $kid['label'] }}</span>
                                                             @if ($kid['img'] !== '')
-                                                                <svg aria-hidden="true" class="h-3.5 w-3.5 -scale-x-100 text-brand-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                                                                <svg aria-hidden="true" class="h-3.5 w-3.5 -scale-x-100 text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
                                                             @endif
                                                         </a>
                                                     </li>
@@ -94,7 +87,7 @@
                                         <ul class="flex flex-wrap gap-x-8 gap-y-1">
                                             @foreach ($kids as $kid)
                                                 <li>
-                                                    <a href="{{ $kid['url'] }}" class="block rounded-lg px-3 py-2 text-sm font-medium text-brand-700 transition hover:bg-brand-50 hover:text-accent-600">{{ $kid['label'] }}</a>
+                                                    <a href="{{ $kid['url'] }}" class="block whitespace-nowrap rounded-lg px-2 py-2.5 text-sm font-medium 2xl:px-3 text-brand-700 transition hover:bg-brand-50 hover:text-accent-600">{{ $kid['label'] }}</a>
                                                 </li>
                                             @endforeach
                                         </ul>
@@ -103,23 +96,45 @@
                             </div>
                         </div>
                     @else
-                        <a href="{{ $item->url }}" @if($__active) aria-current="page" @endif class="rounded-lg px-3 py-2 text-sm font-medium transition hover:bg-brand-100 {{ $__active ? 'text-accent-600' : 'text-brand-700' }}">{{ $item->label }}</a>
+                        <a href="{{ $item->url }}" @if($__active) aria-current="page" @endif class="whitespace-nowrap rounded-lg px-2 py-2.5 text-sm font-medium 2xl:px-3 transition hover:bg-brand-100 {{ $__active ? 'text-accent-600' : 'text-brand-700' }}">{{ $item->label }}</a>
                     @endif
                 @endforeach
             @else
-                <a href="{{ route('shop.index') }}" class="rounded-lg px-3 py-2 text-sm font-medium text-brand-700 transition hover:bg-brand-100">{{ __('Shop') }}</a>
-                <a href="{{ route('bundles') }}" class="rounded-lg px-3 py-2 text-sm font-medium text-brand-700 transition hover:bg-brand-100">{{ __('Bundles & sets') }}</a>
-                <a href="{{ route('outlet') }}" class="rounded-lg px-3 py-2 text-sm font-medium text-brand-700 transition hover:bg-brand-100">{{ __('Outlet') }}</a>
+                <a href="{{ route('shop.index') }}" class="whitespace-nowrap rounded-lg px-2 py-2.5 text-sm font-medium 2xl:px-3 text-brand-700 transition hover:bg-brand-100">{{ __('Shop') }}</a>
+                <a href="{{ route('bundles') }}" class="whitespace-nowrap rounded-lg px-2 py-2.5 text-sm font-medium 2xl:px-3 text-brand-700 transition hover:bg-brand-100">{{ __('Bundles & sets') }}</a>
+                <a href="{{ route('outlet') }}" class="whitespace-nowrap rounded-lg px-2 py-2.5 text-sm font-medium 2xl:px-3 text-brand-700 transition hover:bg-brand-100">{{ __('Outlet') }}</a>
                 @foreach ($navCategories->take(5) as $category)
                     <a href="{{ route('shop.index', ['category' => $category->slug]) }}"
-                       class="rounded-lg px-3 py-2 text-sm font-medium text-brand-700 transition hover:bg-brand-100">{{ $category->name }}</a>
+                       class="whitespace-nowrap rounded-lg px-2 py-2.5 text-sm font-medium 2xl:px-3 text-brand-700 transition hover:bg-brand-100">{{ $category->name }}</a>
                 @endforeach
             @endif
         </nav>
 
-        {{-- Right group: search + actions — flex-1 on the left side (RTL) on
-             desktop, inline via `contents` on mobile. --}}
-        <div class="contents lg:order-3 lg:flex lg:flex-1 lg:items-center lg:justify-end lg:gap-2">
+        <div class="flex flex-1 items-center justify-end xl:order-3">
+            @php($__loc = app()->getLocale())
+            <div class="me-1 hidden items-center text-xs font-semibold xl:flex" role="group" aria-label="{{ __('Language') }}">
+                <a href="{{ route('locale.switch', 'en') }}" hreflang="en" class="grid h-11 min-w-9 place-items-center {{ $__loc === 'en' ? 'text-accent-600' : 'text-brand-600' }}">EN</a>
+                <span class="text-brand-400" aria-hidden="true">/</span>
+                <a href="{{ route('locale.switch', 'fa') }}" hreflang="fa" class="grid h-11 min-w-9 place-items-center {{ $__loc === 'fa' ? 'text-accent-600' : 'text-brand-600' }}">فا</a>
+            </div>
+            <button type="button" x-ref="searchBtn" @click.stop="searchOpen = !searchOpen; searchOpen && $nextTick(() => setTimeout(() => document.getElementById('site-search-input').focus(), 60))" :aria-expanded="searchOpen" aria-label="{{ __('Search') }}" class="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-brand-800 hover:bg-brand-100">
+                <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+            <a href="{{ auth()->check() ? route('account.index') : route('login') }}" class="hidden xl:grid h-11 w-11 shrink-0 place-items-center rounded-lg text-brand-800 hover:bg-brand-100" aria-label="{{ __('Account') }}">
+                <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+            </a>
+            @auth
+            <a href="{{ route('wishlist.index') }}" class="hidden xl:grid h-11 w-11 shrink-0 place-items-center rounded-lg text-brand-800 hover:bg-brand-100" aria-label="{{ __('Wishlist') }}">
+                <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9.5-8.5C.5 9 2 5.5 5.5 5.5 7.5 5.5 9 7 12 9c3-2 4.5-3.5 6.5-3.5 3.5 0 5 3.5 3 7C19 16.5 12 21 12 21z"/></svg>
+            </a>
+            @endauth
+            <a href="{{ route('cart.index') }}" class="relative grid h-11 w-11 shrink-0 place-items-center rounded-lg text-brand-800 hover:bg-brand-100" aria-label="{{ __('Cart') }}">
+                <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path d="M6 6h15l-1.5 9h-12z"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M6 6 5 3H3"/></svg>
+                <span data-cart-count class="absolute end-0 top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-accent-600 px-1 text-xs font-bold leading-none !text-white fa-num {{ ($cartCount ?? 0) > 0 ? '' : 'hidden' }}">{{ (string) ($cartCount ?? 0) }}</span>
+            </a>
+        </div>
+    </div>
+
         {{-- Search — live typeahead (Alpine) backed by /search/suggest; Enter
              still submits the full search page. --}}
         <form action="{{ route('shop.index') }}" method="GET"
@@ -131,17 +146,16 @@
                                 .then(d => { this.results = Array.isArray(d) ? d : []; this.open = this.results.length > 0; })
                                 .catch(() => { this.results = []; this.open = false; });
                         } }"
+              x-show="searchOpen" x-cloak x-transition.opacity
               @click.outside="open = false; searchOpen = false"
-              class="min-w-0 flex-1 ms-auto md:ms-0 md:relative md:flex md:max-w-xs lg:flex-initial lg:w-56 lg:ms-0"
-              :class="searchOpen
-                  ? 'flex absolute start-3 end-3 top-full z-40 mt-1 rounded-2xl bg-paper p-2 shadow-xl ring-1 ring-brand-200 md:static md:z-auto md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none md:ring-0'
-                  : 'relative hidden'">
+              data-solid
+              class="absolute inset-x-0 top-full z-40 whitespace-normal border-b border-brand-100 bg-paper p-3 shadow-xl sm:inset-x-auto sm:end-4 sm:w-96 sm:rounded-card sm:border">
             <div class="relative w-full">
-                <input type="search" name="q" x-model="q" autocomplete="off" id="site-search-input"
+                <input type="search" name="q" aria-label="{{ __('Search') }}" x-model="q" autocomplete="off" id="site-search-input"
                        @input.debounce.250ms="fetchResults()" @focus="results.length && (open = true)"
                        placeholder="{{ __('Search') }}"
-                       class="w-full rounded-full border border-brand-200 bg-brand-50/60 py-2 ps-9 pe-3 text-sm outline-none transition placeholder:text-brand-300 focus:border-brand-400 focus:bg-white focus:shadow-sm focus:ring-2 focus:ring-brand-100 md:ps-10 md:pe-4">
-                <svg aria-hidden="true" class="pointer-events-none absolute top-2.5 start-3 h-4 w-4 text-brand-300 md:start-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                       class="h-11 w-full rounded-full border border-brand-200 bg-white ps-10 pe-3 text-base outline-none transition placeholder:text-brand-400 focus:border-brand-400 focus:bg-white focus:shadow-sm focus:ring-2 focus:ring-brand-100 md:ps-10 md:pe-4">
+                <svg aria-hidden="true" class="pointer-events-none absolute top-3.5 start-3.5 h-4 w-4 text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
             </div>
 
             {{-- Results dropdown --}}
@@ -164,48 +178,10 @@
             </div>
         </form>
 
-        {{-- Actions --}}
-        <div class="flex items-center gap-0.5 ms-auto md:ms-0 lg:ms-0">
-            {{-- Mobile search toggle — the inline search bar is md+ only; on
-                 phones this opens a full-width floating search below the bar.
-                 .stop keeps the open-click from hitting the form's click-outside. --}}
-            <button type="button" @click.stop="searchOpen = !searchOpen" :aria-expanded="searchOpen"
-                    aria-label="{{ __('Search') }}"
-                    class="rounded-lg p-2 text-brand-600 hover:bg-brand-100 hover:text-brand-900 md:hidden">
-                <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-            </button>
-            {{-- Language toggle (EN / FA) --}}
-            @php($__loc = app()->getLocale())
-            <div class="me-1 hidden items-center gap-1 text-xs font-semibold tracking-wide sm:flex" aria-label="{{ __('Language') }}">
-                <a href="{{ route('locale.switch', 'en') }}" hreflang="en"
-                   class="{{ $__loc === 'en' ? 'text-accent-600' : 'text-brand-400 hover:text-brand-900' }}">EN</a>
-                <span class="text-brand-300" aria-hidden="true">/</span>
-                <a href="{{ route('locale.switch', 'fa') }}" hreflang="fa"
-                   class="{{ $__loc === 'fa' ? 'text-accent-600' : 'text-brand-400 hover:text-brand-900' }}">فا</a>
-            </div>
-            <a href="{{ auth()->check() ? route('account.index') : route('login') }}"
-               class="rounded-lg p-2 text-brand-600 hover:bg-brand-100 hover:text-brand-900" aria-label="{{ __('Account') }}">
-                <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-            </a>
-            @auth
-            <a href="{{ route('wishlist.index') }}"
-               class="rounded-lg p-2 text-brand-600 hover:bg-brand-100 hover:text-brand-900" aria-label="{{ __('Wishlist') }}">
-                <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9.5-8.5C.5 9 2 5.5 5.5 5.5 7.5 5.5 9 7 12 9c3-2 4.5-3.5 6.5-3.5 3.5 0 5 3.5 3 7C19 16.5 12 21 12 21z"/></svg>
-            </a>
-            @endauth
-            <a href="{{ route('cart.index') }}" class="relative rounded-lg p-2 text-brand-600 hover:bg-brand-100 hover:text-brand-900" aria-label="{{ __('Cart') }}">
-                <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 6h15l-1.5 9h-12z"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M6 6 5 3H3"/></svg>
-                <span data-cart-count
-                      class="absolute -top-0.5 -end-0.5 grid h-4 w-4 place-items-center rounded-full bg-accent-600 text-[10px] font-bold text-white fa-num {{ ($cartCount ?? 0) > 0 ? '' : 'hidden' }}">{{ (string) ($cartCount ?? 0) }}</span>
-            </a>
-        </div>
-        </div>{{-- /right group --}}
-    </div>
-
     {{-- Mobile menu drawer (off-canvas). Parent items with children collapse
          into tap-to-expand accordions instead of dumping every sub-item flat,
          so a big catalogue stays scannable. --}}
-    <div class="lg:hidden">
+    <div class="whitespace-normal xl:hidden">
         {{-- Scrim --}}
         <div x-show="navOpen" x-cloak x-transition.opacity @click="navOpen = false"
              class="fixed inset-0 z-[55] bg-brand-950/40"></div>
@@ -219,13 +195,14 @@
              x-transition:leave-start="translate-x-0"
              x-transition:leave-end="translate-x-full rtl:-translate-x-full"
              data-solid
+             x-dialog="navOpen"
              class="fixed inset-y-0 start-0 z-[56] flex w-[86%] max-w-sm flex-col bg-paper shadow-2xl"
              role="dialog" aria-modal="true" aria-label="{{ __('Mobile menu') }}">
 
             <div class="flex items-center justify-between border-b border-brand-100 px-4 py-3">
                 <a href="{{ route('home') }}" @click="navOpen = false"><x-brand-logo class="text-brand-900" /></a>
-                <button type="button" @click="navOpen = false" aria-label="{{ __('Close') }}"
-                        class="grid h-9 w-9 place-items-center rounded-full text-brand-500 ring-1 ring-brand-200 transition hover:bg-brand-50">
+                <button type="button" data-close @click="navOpen = false" aria-label="{{ __('Close') }}"
+                        class="grid h-11 w-11 place-items-center rounded-full text-brand-600 ring-1 ring-brand-200 transition hover:bg-brand-50">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
                 </button>
             </div>
@@ -247,7 +224,7 @@
                                     <div class="pb-2">
                                         @foreach ($item->children as $child)
                                             <a href="{{ $child->url }}" @click="navOpen = false"
-                                               class="block rounded-lg py-2.5 pe-3 ps-6 text-sm text-brand-500 transition hover:bg-brand-50 hover:text-accent-600">{{ $child->label }}</a>
+                                               class="block rounded-lg py-3 pe-3 ps-6 text-sm text-brand-600 transition hover:bg-brand-50 hover:text-accent-600">{{ $child->label }}</a>
                                         @endforeach
                                     </div>
                                 </div>
@@ -263,7 +240,7 @@
                     <a href="{{ route('outlet') }}" @click="navOpen = false" class="block rounded-lg px-3 py-3 text-sm font-semibold text-brand-800 transition hover:bg-brand-50">{{ __('Outlet') }}</a>
                     @foreach ($navCategories->take(8) as $category)
                         <a href="{{ route('shop.index', ['category' => $category->slug]) }}" @click="navOpen = false"
-                           class="block rounded-lg px-3 py-2.5 text-sm text-brand-600 transition hover:bg-brand-50">{{ $category->name }}</a>
+                           class="block rounded-lg px-3 py-3 text-sm text-brand-600 transition hover:bg-brand-50">{{ $category->name }}</a>
                     @endforeach
                 @endif
             </nav>
@@ -290,10 +267,10 @@
             @php($__locM = app()->getLocale())
             <div class="flex items-center justify-center gap-2 border-t border-brand-100 px-3 py-3 text-sm font-semibold" aria-label="{{ __('Language') }}">
                 <a href="{{ route('locale.switch', 'en') }}" hreflang="en"
-                   class="{{ $__locM === 'en' ? 'text-accent-600' : 'text-brand-500' }}">EN</a>
-                <span class="text-brand-300" aria-hidden="true">/</span>
+                   class="grid min-h-11 min-w-11 place-items-center {{ $__locM === 'en' ? 'text-accent-600' : 'text-brand-500' }}">EN</a>
+                <span class="text-brand-400" aria-hidden="true">/</span>
                 <a href="{{ route('locale.switch', 'fa') }}" hreflang="fa"
-                   class="{{ $__locM === 'fa' ? 'text-accent-600' : 'text-brand-500' }}">فارسی</a>
+                   class="grid min-h-11 min-w-11 place-items-center {{ $__locM === 'fa' ? 'text-accent-600' : 'text-brand-500' }}">فارسی</a>
             </div>
         </div>
     </div>

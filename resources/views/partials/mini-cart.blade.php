@@ -19,7 +19,7 @@
          class="fixed inset-0 z-[60] bg-brand-950/40"></div>
 
     {{-- Drawer (slides from start side = right in RTL) --}}
-    <aside x-show="visible"
+    <aside x-show="visible" x-dialog="visible"
            x-transition:enter="transition transform ease-out duration-300"
            x-transition:enter-start="translate-x-full rtl:-translate-x-full"
            x-transition:enter-end="translate-x-0"
@@ -36,8 +36,8 @@
                 {{ __('Added to Bag') }}
                 <span class="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-bold text-brand-700 fa-num" x-text="toPersianDigits(state.count)"></span>
             </h2>
-            <button type="button" @click="close()" aria-label="{{ __('Close') }}"
-                    class="grid h-9 w-9 place-items-center rounded-full text-brand-400 transition hover:bg-brand-50 hover:text-brand-900">
+            <button type="button" data-close @click="close()" aria-label="{{ __('Close') }}"
+                    class="grid h-11 w-11 place-items-center rounded-full text-brand-600 transition hover:bg-brand-50 hover:text-brand-900">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
             </button>
         </div>
@@ -53,7 +53,7 @@
                     </div>
                     <div class="min-w-0">
                         <p class="line-clamp-1 text-sm font-semibold text-brand-900" x-text="state.just_added.name"></p>
-                        <p class="mt-0.5 text-xs text-brand-500" x-text="state.just_added.variant_label || ''"></p>
+                        <p class="mt-0.5 text-xs text-brand-600" x-text="state.just_added.variant_label || ''"></p>
                     </div>
                 </div>
             </div>
@@ -62,7 +62,7 @@
         {{-- Bundles and sets that include the item just added --}}
         <template x-if="state.offers && state.offers.length">
             <div class="border-b border-brand-100 px-5 py-3">
-                <p class="mb-2 text-xs font-bold text-brand-700">ارزان‌تر در بسته و ست</p>
+                <p class="mb-2 text-xs font-bold text-brand-700">{{ __('Cheaper as a bundle or set') }}</p>
                 <div class="space-y-2">
                     <template x-for="o in state.offers" :key="o.url">
                         <a :href="o.url" class="flex items-center gap-3 rounded-xl bg-accent-600/5 p-2 transition hover:bg-accent-600/10">
@@ -84,7 +84,7 @@
             <template x-if="state.items && state.items.length">
                 <div class="space-y-3">
                     <template x-for="(item, idx) in state.items" :key="idx">
-                        <a :href="item.url || '#'" class="flex items-center gap-3 rounded-xl ring-1 ring-brand-100 p-3 transition hover:ring-brand-200">
+                        <a :href="item.url || '#'" class="flex items-center gap-3 rounded-card ring-1 ring-brand-100 p-3 transition hover:ring-brand-200">
                             <div class="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-brand-100">
                                 <template x-if="item.image">
                                     <img :src="item.image" :alt="item.name" class="h-full w-full object-cover">
@@ -92,7 +92,7 @@
                             </div>
                             <div class="min-w-0 flex-1">
                                 <p class="line-clamp-1 text-sm font-medium text-brand-800" x-text="item.name"></p>
-                                <p class="mt-0.5 text-xs text-brand-400" x-text="(item.variant_label ? item.variant_label + ' · ' : '') + 'Qty: ' + toPersianDigits(item.quantity)"></p>
+                                <p class="mt-0.5 text-xs text-brand-600" x-text="(item.variant_label ? item.variant_label + ' · ' : '') + @js(__('Qty') . ': ') + toPersianDigits(item.quantity)"></p>
                             </div>
                             <span class="shrink-0 text-sm font-bold text-brand-900 fa-num" x-text="item.line_total"></span>
                         </a>
@@ -104,17 +104,17 @@
         {{-- Footer: subtotal + CTAs --}}
         <div class="border-t border-brand-100 bg-brand-50/60 px-5 py-4">
             <div class="mb-3 flex items-center justify-between text-sm">
-                <span class="text-brand-500">{{ __('Total') }}</span>
+                <span class="text-brand-600">{{ __('Total') }}</span>
                 <span class="text-lg font-bold text-brand-900 fa-num" x-text="state.subtotal"></span>
             </div>
             <div class="flex gap-2">
                 <a :href="state.checkout_url"
-                   class="flex-1 rounded-full bg-brand-900 py-3 text-center text-sm font-semibold text-white transition hover:bg-brand-800">{{ __('Checkout') }}</a>
+                   class="btn-primary flex-1">{{ __('Checkout') }}</a>
                 <a :href="state.cart_url"
-                   class="rounded-full px-5 py-3 text-center text-sm font-semibold text-brand-700 ring-1 ring-brand-200 transition hover:bg-white">{{ __('View Bag') }}</a>
+                   class="btn-secondary">{{ __('View Bag') }}</a>
             </div>
             <button type="button" @click="close()"
-                    class="mt-2 w-full py-2 text-xs text-brand-400 hover:text-brand-600">{{ __('Continue Shopping') }}</button>
+                    class="mt-2 min-h-11 w-full text-meta text-brand-600 hover:text-brand-900">{{ __('Continue Shopping') }}</button>
         </div>
     </aside>
 </div>
