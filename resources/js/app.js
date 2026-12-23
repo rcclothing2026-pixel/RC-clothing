@@ -2,6 +2,8 @@ import '@majidh1/jalalidatepicker/dist/jalalidatepicker.min.css';
 import '@majidh1/jalalidatepicker/dist/jalalidatepicker.min.js';
 import Alpine from 'alpinejs';
 import collapse from '@alpinejs/collapse';
+import sizeAdvisor from './size-advisor';
+import sizeChartForm from './size-chart-form';
 Alpine.plugin(collapse);
 window.Alpine = Alpine;
 
@@ -137,6 +139,9 @@ Alpine.directive('dialog', (el, { expression }, { effect, evaluateLater }) => {
         (e.shiftKey ? f[f.length - 1] : f[0])?.focus();
     });
 });
+
+Alpine.data('sizeAdvisor', sizeAdvisor);
+Alpine.data('sizeChartForm', sizeChartForm);
 
 Alpine.start();
 

@@ -40,6 +40,7 @@
             ? $product->images->map(fn ($i) => ['src' => $i->path, 'alt' => $i->alt ?: $product->name])->values()
             : collect([['src' => '/placeholder?w=900&h=1100', 'alt' => $product->name]]);
         $guide = $product->sizeGuide && $product->sizeGuide->is_active ? $product->sizeGuide : null;
+        $advisor = ($guide?->chartRows() ?? []) !== [] && $sizes->isNotEmpty() && ! $product->isExternal();
         $policyPage = \App\Models\Page::query()->published()->where('slug', 'shipping-returns')->first();
         $policy = preg_replace('#<h1\b[^>]*>.*?</h1>#is', '', collect($policyPage?->blocks)->where('type', 'html')->pluck('data.html')->implode(''));
         $freeOver = (int) (\App\Models\ShippingMethod::where('is_active', true)->whereNotNull('free_over')->where('free_over', '>', 0)->min('free_over') ?? 0);
@@ -228,11 +229,24 @@
                     {{-- Sizes --}}
                     @if ($sizes->isNotEmpty() && ! $product->isExternal())
                         <div class="mt-5">
-                            <div class="mb-1 flex min-h-11 items-center justify-between">
-                                <span class="text-sm font-semibold text-brand-900">{{ __('Size') }}</span>
-                                @if ($guide)
-                                    <button type="button" x-data @click="$dispatch('open-size-guide')" class="min-h-11 text-meta font-medium text-brand-900 underline underline-offset-4">{{ __('Size Guide') }}</button>
-                                @endif
+                            {{-- The advisor button keeps its space while hidden, so nothing shifts when JS shows it. --}}
+                            <div class="mb-1 flex min-h-11 items-center justify-between gap-2" @if ($advisor) x-data="{ usable: false, mine: null }" @size-advisor-state.window="usable = $event.detail.usable; mine = $event.detail.mine" @endif>
+                                <span class="min-w-0 text-sm font-semibold text-brand-900">
+                                    @if ($advisor)
+                                        <span x-show="! mine">{{ __('Size') }}</span>
+                                        <span x-show="mine" x-cloak class="text-meta">{{ __('Your suggested size:') }} <bdi x-text="mine"></bdi></span>
+                                    @else
+                                        {{ __('Size') }}
+                                    @endif
+                                </span>
+                                <span class="flex shrink-0 items-center gap-4">
+                                    @if ($advisor)
+                                        <button type="button" data-size-advisor-open @click="$dispatch('open-size-advisor')" :class="{ invisible: ! usable }" class="invisible min-h-11 text-meta font-semibold text-accent-600 underline underline-offset-4">{{ __('Find my size') }}</button>
+                                    @endif
+                                    @if ($guide)
+                                        <button type="button" x-data @click="$dispatch('open-size-guide')" class="min-h-11 text-meta font-medium text-brand-900 underline underline-offset-4">{{ __('Size Guide') }}</button>
+                                    @endif
+                                </span>
                             </div>
                             <div class="-m-1 flex flex-wrap gap-2 p-1 data-[invalid]:outline-2 data-[invalid]:outline-accent-600" data-sizes>
                                 @foreach ($sizes as $size)
@@ -472,6 +486,10 @@
             .size-guide-content h3,.size-guide-content h4{font-weight:700;margin:10px 0 6px;color:#282828;}
             .size-guide-content ul,.size-guide-content ol{padding-inline-start:20px;margin:6px 0;}
         </style>
+    @endif
+
+    @if ($advisor)
+        @include('product._size-advisor')
     @endif
 @endsection
 
