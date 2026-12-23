@@ -31,6 +31,10 @@
     @endif
     <script type="application/ld+json">{!! $orgJsonLd !!}</script>
     <script type="application/ld+json">{!! $siteJsonLd !!}</script>
+    @if ($seoNoindex ?? false)<meta name="robots" content="noindex,follow">@endif
+    @foreach ($seoJsonLd ?? [] as $ld)
+        <script type="application/ld+json">{!! \App\Support\Seo::json($ld) !!}</script>
+    @endforeach
     @stack('head')
     @if ($gv = ($site['site.google_verification'] ?? null))
         <meta name="google-site-verification" content="{{ $gv }}">

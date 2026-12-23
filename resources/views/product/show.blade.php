@@ -8,25 +8,8 @@
 @endif
 
 @push('head')
-<script type="application/ld+json">
-{!! json_encode([
-    '@@context' => 'https://schema.org',
-    '@type' => 'Product',
-    'name' => $product->name,
-    'description' => $product->summary ?: \Illuminate\Support\Str::limit(strip_tags((string) $product->description), 300),
-    'image' => $product->images->isNotEmpty() ? $product->images->map(fn ($i) => url($i->path))->values()->all() : ($product->primary_image_url ? url($product->primary_image_url) : null),
-    'sku' => optional($product->variants->first())->sku,
-    'brand' => ['@type' => 'Brand', 'name' => 'Racket Club'],
-    'offers' => [
-        '@type' => 'Offer',
-        'price' => \App\Support\Money::tomanToRial((int) $product->price),
-        'priceCurrency' => 'IRR',
-        'availability' => ($product->is_bundle ? $product->bundleAvailableQty() > 0 : $product->variants->where('is_active', true)->where('stock_qty', '>', 0)->isNotEmpty())
-            ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-        'url' => route('product.show', $product),
-    ],
-], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}
-</script>
+@php $crumbCategory = $product->category?->is_active ? $product->category : null; @endphp
+<script type="application/ld+json">{!! \App\Support\Seo::json(\App\Support\Seo::product($product, $site)) !!}</script>
 {{-- Breadcrumb structured data (mirrors the visible trail): Home › Shop › [Category] › Product --}}
 <script type="application/ld+json">
 {!! json_encode([
@@ -35,8 +18,8 @@
     'itemListElement' => array_values(array_filter([
         ['@type' => 'ListItem', 'position' => 1, 'name' => __('Home'), 'item' => route('home')],
         ['@type' => 'ListItem', 'position' => 2, 'name' => __('Shop'), 'item' => route('shop.index')],
-        $product->category ? ['@type' => 'ListItem', 'position' => 3, 'name' => $product->category->name, 'item' => route('shop.index', ['category' => $product->category->slug])] : null,
-        ['@type' => 'ListItem', 'position' => $product->category ? 4 : 3, 'name' => $product->name, 'item' => route('product.show', $product)],
+        $crumbCategory ? ['@type' => 'ListItem', 'position' => 3, 'name' => $crumbCategory->name, 'item' => route('shop.index', ['category' => $crumbCategory->slug])] : null,
+        ['@type' => 'ListItem', 'position' => $crumbCategory ? 4 : 3, 'name' => $product->name, 'item' => route('product.show', $product)],
     ])),
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}
 </script>
@@ -49,9 +32,9 @@
             <a href="{{ route('home') }}" class="hover:text-brand-700">{{ __('Home') }}</a>
             <span>·</span>
             <a href="{{ route('shop.index') }}" class="hover:text-brand-700">{{ __('Shop') }}</a>
-            @if ($product->category)
+            @if ($crumbCategory)
                 <span>·</span>
-                <a href="{{ route('shop.index', ['category' => $product->category->slug]) }}" class="hover:text-brand-700">{{ $product->category->name }}</a>
+                <a href="{{ route('shop.index', ['category' => $crumbCategory->slug]) }}" class="hover:text-brand-700">{{ $crumbCategory->name }}</a>
             @endif
         </nav>
 
@@ -160,7 +143,7 @@
 
             {{-- Details --}}
             <div>
-                @php($pcats = $product->categories->isNotEmpty() ? $product->categories : collect([$product->category])->filter())
+                @php($pcats = ($product->categories->isNotEmpty() ? $product->categories : collect([$product->category])->filter())->where('is_active', true))
                 @if ($pcats->isNotEmpty())
                     <p class="font-display text-[11px] uppercase tracking-[0.22em] text-brand-400">
                         @foreach ($pcats as $pc)<a href="{{ route('shop.index', ['category' => $pc->slug]) }}" class="hover:text-accent-600">{{ $pc->name }}</a>@if (! $loop->last)<span class="mx-1">·</span>@endif @endforeach

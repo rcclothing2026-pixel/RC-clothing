@@ -119,6 +119,7 @@ Route::permanentRedirect('/outlet', '/shop?shelf=outlet')->name('outlet');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
 Route::get('/llms.txt', [SitemapController::class, 'llms'])->name('llms');
+Route::get('/llms-full.txt', [SitemapController::class, 'llmsFull'])->name('llms.full');
 
 // Inline SVG placeholder imagery (dev/demo; replaced by uploaded photos).
 Route::get('/placeholder', PlaceholderController::class)->name('placeholder');

@@ -46,9 +46,10 @@
         {{-- Page header + mobile filter toggle --}}
         <div class="mb-6 flex items-center justify-between gap-4">
             <div>
-                <h1 class="text-2xl font-bold text-brand-900">
+                @php $headingTag = $activeCollection || $activeCategory?->image_path ? 'h2' : 'h1'; @endphp
+                <{{ $headingTag }} class="text-2xl font-bold text-brand-900">
                     {{ $activeCollection?->name ?? $activeCategory?->name ?? __('Shop') }}
-                </h1>
+                </{{ $headingTag }}>
                 <p class="mt-0.5 text-sm text-brand-500 fa-num">{{ $products->total() }} {{ __('products') }}</p>
             </div>
             <button type="button" id="filter-toggle"
