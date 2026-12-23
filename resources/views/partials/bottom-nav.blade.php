@@ -10,8 +10,8 @@
     matching padding-bottom (layouts/app) so the footer clears the bar.
 --}}
 @php($tab = 'flex flex-col items-center justify-center gap-1 min-h-14 py-2 text-xs font-medium leading-none transition')
-<nav aria-label="{{ __('Primary') }}"
-     class="fixed inset-x-0 bottom-0 z-30 border-t border-brand-100 bg-paper/95 backdrop-blur lg:hidden"
+<nav id="bottom-nav" aria-label="{{ __('Primary') }}"
+     class="fixed inset-x-0 bottom-0 z-30 border-t border-brand-100 bg-paper/95 backdrop-blur xl:hidden"
      style="padding-bottom: env(safe-area-inset-bottom, 0px)">
     <div class="mx-auto grid max-w-lg grid-cols-5">
         {{-- Home --}}

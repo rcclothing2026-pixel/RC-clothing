@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', __('Contact').' | Racket Club')
+@section('meta_description', \App\Support\Seo::description('contact'))
 
 @section('content')
     @php

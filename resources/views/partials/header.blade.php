@@ -189,11 +189,11 @@
         {{-- Panel (slides from the start side = right in RTL) --}}
         <div x-show="navOpen" x-cloak
              x-transition:enter="transition transform ease-out duration-300"
-             x-transition:enter-start="translate-x-full rtl:-translate-x-full"
+             x-transition:enter-start="-translate-x-full rtl:translate-x-full"
              x-transition:enter-end="translate-x-0"
              x-transition:leave="transition transform ease-in duration-200"
              x-transition:leave-start="translate-x-0"
-             x-transition:leave-end="translate-x-full rtl:-translate-x-full"
+             x-transition:leave-end="-translate-x-full rtl:translate-x-full"
              data-solid
              x-dialog="navOpen"
              class="fixed inset-y-0 start-0 z-[56] flex w-[86%] max-w-sm flex-col bg-paper shadow-2xl"
@@ -238,7 +238,7 @@
                     <a href="{{ route('shop.index') }}" @click="navOpen = false" class="block rounded-lg px-3 py-3 text-sm font-semibold text-brand-800 transition hover:bg-brand-50">{{ __('Shop') }}</a>
                     <a href="{{ route('bundles') }}" @click="navOpen = false" class="block rounded-lg px-3 py-3 text-sm font-semibold text-brand-800 transition hover:bg-brand-50">{{ __('Bundles & sets') }}</a>
                     <a href="{{ route('outlet') }}" @click="navOpen = false" class="block rounded-lg px-3 py-3 text-sm font-semibold text-brand-800 transition hover:bg-brand-50">{{ __('Outlet') }}</a>
-                    @foreach ($navCategories->take(8) as $category)
+                    @foreach ($navCategories as $category)
                         <a href="{{ route('shop.index', ['category' => $category->slug]) }}" @click="navOpen = false"
                            class="block rounded-lg px-3 py-3 text-sm text-brand-600 transition hover:bg-brand-50">{{ $category->name }}</a>
                     @endforeach

@@ -67,7 +67,7 @@ class ImageOptimizer
 
             // Bust the per-image existence cache so subsequent renders pick
             // up the freshly written variants without a server restart.
-            Cache::forget(self::cacheKey($relativePath));
+            Cache::memo()->forget(self::cacheKey($relativePath));
 
             return true;
         } catch (Throwable $e) {
@@ -91,19 +91,31 @@ class ImageOptimizer
             return self::staticSrcset($url);
         }
 
-        return Cache::remember(self::cacheKey($rel), now()->addDay(), function () use ($rel, $url) {
+        return self::info($rel)['srcset'];
+    }
+
+    /**
+     * srcset and pixel size of a stored image, in one cache entry (<x-img> needs both, on every image).
+     * @return array{srcset: ?string, dim: ?array{int, int}}
+     */
+    private static function info(string $rel): array
+    {
+        return Cache::memo()->remember(self::cacheKey($rel), now()->addDay(), function () use ($rel) {
             $disk = Storage::disk('public');
             $parts = [];
             foreach (self::WIDTHS as $w) {
-                if ($disk->exists($rel.'.'.$w.'.webp') && $disk->size($rel.'.'.$w.'.webp') > 0) {
+                if (self::usable($disk, $rel.'.'.$w.'.webp')) {
                     $parts[] = $disk->url($rel.'.'.$w.'.webp').' '.$w.'w';
                 }
             }
-            if ($disk->exists($rel.'.webp') && $disk->size($rel.'.webp') > 0) { // 0 bytes = failed conversion
+            if (self::usable($disk, $rel.'.webp')) {
                 $parts[] = $disk->url($rel.'.webp').' 1600w';
             }
 
-            return $parts ? implode(', ', $parts) : null;
+            return [
+                'srcset' => $parts ? implode(', ', $parts) : null,
+                'dim' => self::measure($disk->path($rel)),
+            ];
         });
     }
 
@@ -136,16 +148,21 @@ class ImageOptimizer
     public static function dimensions(string $url): ?array
     {
         $rel = self::urlToRelativePath($url);
-        $file = $rel !== null ? Storage::disk('public')->path($rel) : self::staticPath($url);
-        if ($file === null) {
-            return null;
+        if ($rel !== null) {
+            return self::info($rel)['dim'];
         }
+        $file = self::staticPath($url);
 
-        return Cache::remember('image-opt:dim:'.md5($file), now()->addDays(30), function () use ($file) {
-            $size = is_file($file) ? @getimagesize($file) : false;
+        return $file === null ? null
+            : Cache::memo()->remember('image-opt:dim:'.md5($file), now()->addDays(30), fn () => self::measure($file));
+    }
 
-            return $size && $size[0] > 0 && $size[1] > 0 ? [$size[0], $size[1]] : null;
-        });
+    /** @return array{int, int}|null */
+    private static function measure(string $file): ?array
+    {
+        $size = is_file($file) ? @getimagesize($file) : false;
+
+        return $size && $size[0] > 0 && $size[1] > 0 ? [$size[0], $size[1]] : null;
     }
 
     /** Absolute path of an image under public/img, or null for anything else. */
@@ -164,7 +181,7 @@ class ImageOptimizer
             return null;
         }
         $disk = Storage::disk('public');
-        if ($disk->exists($rel.'.webp')) {
+        if (self::usable($disk, $rel.'.webp')) {
             return $disk->url($rel.'.webp');
         }
 
@@ -182,15 +199,21 @@ class ImageOptimizer
         $rel = self::urlToRelativePath($url);
         if ($rel !== null) {
             $disk = Storage::disk('public');
-            if ($disk->exists($rel.'.'.$w.'.webp')) {
+            if (self::usable($disk, $rel.'.'.$w.'.webp')) {
                 return $disk->url($rel.'.'.$w.'.webp');
             }
-            if ($disk->exists($rel.'.webp')) {
+            if (self::usable($disk, $rel.'.webp')) {
                 return $disk->url($rel.'.webp');
             }
         }
 
         return $url;
+    }
+
+    /** A 0-byte variant is a failed conversion. */
+    private static function usable(\Illuminate\Contracts\Filesystem\Filesystem $disk, string $path): bool
+    {
+        return $disk->exists($path) && $disk->size($path) > 0;
     }
 
     private static function loadGd(string $abs): ?\GdImage
@@ -232,6 +255,6 @@ class ImageOptimizer
 
     private static function cacheKey(string $rel): string
     {
-        return 'image-opt:srcset:'.md5($rel);
+        return 'image-opt:info:'.md5($rel);
     }
 }

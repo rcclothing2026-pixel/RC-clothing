@@ -29,7 +29,7 @@
                // Height of the tallest fixed bottom element currently on screen.
                measure() {
                    let h = 0;
-                   for (const sel of ['#cookie-banner', '#sticky-atc', 'nav[aria-label]']) {
+                   for (const sel of ['#cookie-banner', '#sticky-atc', '#bottom-nav']) {
                        const el = document.querySelector(sel);
                        if (!el || !el.getClientRects().length) continue;
                        if (getComputedStyle(el).position !== 'fixed') continue;

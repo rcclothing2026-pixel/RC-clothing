@@ -13,6 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Canonical host: www.racketclub.ir → racketclub.ir (runs first).
+        $middleware->web(prepend: [\App\Http\Middleware\RedirectWww::class]);
+
         // Report meaningful 4xx (403/419/429; 404/422 throttled) to the hub.
         $middleware->append(\App\Http\Middleware\ReportClientErrors::class);
 

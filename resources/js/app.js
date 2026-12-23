@@ -61,14 +61,10 @@ window.miniCart = function () {
             if (payload) this.state = Object.assign({}, this.state, payload);
             this.visible = true;
             document.documentElement.style.overflow = 'hidden';
-            this._back = document.activeElement;
-            setTimeout(() => this.$root.querySelector('[data-lightbox-close]')?.focus(), 60);
         },
         close() {
-            if (!this.visible) return;
             this.visible = false;
             document.documentElement.style.overflow = '';
-            this._back?.focus({ preventScroll: true });
         },
     };
 };
@@ -99,7 +95,7 @@ document.addEventListener('submit', function (e) {
     .then(({ ok, body }) => {
         if (!ok || !body.ok) {
             if (btn) btn.disabled = prevDisabled;
-            alert(body && body.message ? body.message : 'Could not add to bag.');
+            alert(body && body.message ? body.message : (document.documentElement.lang === 'fa' ? 'به سبد اضافه نشد. دوباره امتحان کنید.' : 'Could not add to bag.'));
             return;
         }
         document.querySelectorAll('[data-cart-count]').forEach(el => {
@@ -263,14 +259,15 @@ function initTransparentHeader() {
     // visible block. A hero deeper in the page should leave the header alone.
     const hero = document.querySelector('[data-editorial-hero]');
     if (!hero) return;
-    const heroTop = hero.getBoundingClientRect().top + window.scrollY;
-    if (heroTop > header.offsetHeight + 8) return;
 
     const update = () => {
+        // The transparent header pulls the hero up under itself (negative margin): add that back.
+        const pulled = -parseFloat(getComputedStyle(header).marginBottom) || 0;
+        const heroTop = hero.getBoundingClientRect().top + window.scrollY + pulled;
         const heroBottom = hero.getBoundingClientRect().bottom;
         // Header switches to solid when its bottom edge has crossed the
         // hero's bottom edge — i.e. it's about to overlap the next section.
-        if (heroBottom > header.offsetHeight) {
+        if (heroTop <= header.offsetHeight + 8 && heroBottom > header.offsetHeight) {
             header.classList.add('header-over-hero');
         } else {
             header.classList.remove('header-over-hero');
@@ -279,6 +276,8 @@ function initTransparentHeader() {
     update();
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
+    // The free-shipping strip can appear between header and hero without a scroll.
+    new ResizeObserver(update).observe(document.body);
 }
 
 if (document.readyState === 'loading') {
@@ -417,7 +416,7 @@ function initProduct() {
         missing.forEach((m) => root.querySelector(m)?.setAttribute('data-invalid', 'true'));
         if (!target) return;
         target.scrollIntoView({ block: 'center', behavior: still.matches ? 'auto' : 'smooth' });
-        target.querySelector('button')?.focus({ preventScroll: true });
+        (target.querySelector('button:not(.line-through)') || target.querySelector('button'))?.focus({ preventScroll: true });
     }
 
     function resolveVariant() {

@@ -1,7 +1,9 @@
 @extends('layouts.app')
 
 @section('title', 'بسته‌ها و ست‌ها | Racket Club')
-@section('meta_description', 'بسته‌ها و ست‌های راکت کلاب؛ چند محصول با هم، ارزان‌تر از خرید تکی.')
+@section('meta_description', app()->getLocale() === 'en'
+    ? 'Racket Club bundles and sets: several pieces together for less than buying them one by one.'
+    : 'بسته‌ها و ست‌های راکت کلاب؛ چند محصول با هم، ارزان‌تر از خرید تکی.')
 
 @section('content')
     <div class="section-y mx-auto max-w-7xl px-4 sm:px-6">

@@ -31,6 +31,10 @@
     @endif
     <script type="application/ld+json">{!! $orgJsonLd !!}</script>
     <script type="application/ld+json">{!! $siteJsonLd !!}</script>
+    @if ($seoNoindex ?? false)<meta name="robots" content="noindex,follow">@endif
+    @foreach ($seoJsonLd ?? [] as $ld)
+        <script type="application/ld+json">{!! \App\Support\Seo::json($ld) !!}</script>
+    @endforeach
     @stack('head')
     @if ($gv = ($site['site.google_verification'] ?? null))
         <meta name="google-site-verification" content="{{ $gv }}">
@@ -84,7 +88,7 @@
     </script>
     @endif
 </head>
-<body class="min-h-dvh flex flex-col bg-paper text-ink pb-[calc(3.75rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+<body class="min-h-dvh flex flex-col bg-paper text-ink pb-[calc(3.75rem+env(safe-area-inset-bottom,0px))] xl:pb-0">
     @if ($gtm = ($site['site.gtm_id'] ?? null))
         {{-- Google Tag Manager (noscript fallback). Must sit immediately after <body>. --}}
         <noscript><iframe src="https://www.googletagmanager.com/ns.html?id={{ $gtm }}" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
@@ -134,7 +138,7 @@
     {{-- Cookie notice: a small card above the tab bar (and the product page's buy
          bar) on phones, a bottom corner on desktop. --}}
     <div id="cookie-banner" x-data="{ show: !localStorage.getItem('cookie_consent') }" x-show="show" x-cloak
-         class="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 flex items-center gap-3 rounded-card border border-brand-200 bg-white p-3 text-brand-900 shadow-lg sm:inset-x-auto sm:start-4 sm:w-96 max-lg:[body:has(#sticky-atc)_&]:bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-4">
+         class="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 flex items-center gap-3 rounded-card border border-brand-200 bg-white p-3 text-brand-900 shadow-lg sm:inset-x-auto sm:start-4 sm:w-96 max-lg:[body:has(#sticky-atc)_&]:bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))] xl:bottom-4">
         <p class="min-w-0 flex-1 text-meta">{{ __('We use cookies to improve your experience.') }} <a href="{{ route('page', 'privacy') }}" class="underline underline-offset-4">{{ __('Learn more') }}</a></p>
         <button type="button" @click="localStorage.setItem('cookie_consent', '1'); show = false" class="btn-secondary shrink-0 !px-4">{{ __('Accept') }}</button>
     </div>

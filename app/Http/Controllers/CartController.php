@@ -16,7 +16,7 @@ class CartController extends Controller
 
     public function index(): View
     {
-        $minFreeShipping = ShippingMethod::whereNotNull('free_over')->where('free_over', '>', 0)->min('free_over');
+        $minFreeShipping = ShippingMethod::where('is_active', true)->whereNotNull('free_over')->where('free_over', '>', 0)->min('free_over');
 
         return view('cart.index', [
             'lines' => $this->cart->lines(),

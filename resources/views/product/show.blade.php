@@ -8,25 +8,8 @@
 @endif
 
 @push('head')
-<script type="application/ld+json">
-{!! json_encode([
-    '@@context' => 'https://schema.org',
-    '@type' => 'Product',
-    'name' => $product->name,
-    'description' => $product->summary ?: \Illuminate\Support\Str::limit(strip_tags((string) $product->description), 300),
-    'image' => $product->images->isNotEmpty() ? $product->images->map(fn ($i) => url($i->path))->values()->all() : ($product->primary_image_url ? url($product->primary_image_url) : null),
-    'sku' => optional($product->variants->first())->sku,
-    'brand' => ['@type' => 'Brand', 'name' => 'Racket Club'],
-    'offers' => [
-        '@type' => 'Offer',
-        'price' => \App\Support\Money::tomanToRial((int) $product->price),
-        'priceCurrency' => 'IRR',
-        'availability' => ($product->is_bundle ? $product->bundleAvailableQty() > 0 : $product->variants->where('is_active', true)->where('stock_qty', '>', 0)->isNotEmpty())
-            ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-        'url' => route('product.show', $product),
-    ],
-], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}
-</script>
+@php $crumbCategory = $product->category?->is_active ? $product->category : null; @endphp
+<script type="application/ld+json">{!! \App\Support\Seo::json(\App\Support\Seo::product($product, $site)) !!}</script>
 {{-- Breadcrumb structured data (mirrors the visible trail): Home › Shop › [Category] › Product --}}
 <script type="application/ld+json">
 {!! json_encode([
@@ -35,8 +18,8 @@
     'itemListElement' => array_values(array_filter([
         ['@type' => 'ListItem', 'position' => 1, 'name' => __('Home'), 'item' => route('home')],
         ['@type' => 'ListItem', 'position' => 2, 'name' => __('Shop'), 'item' => route('shop.index')],
-        $product->category ? ['@type' => 'ListItem', 'position' => 3, 'name' => $product->category->name, 'item' => route('shop.index', ['category' => $product->category->slug])] : null,
-        ['@type' => 'ListItem', 'position' => $product->category ? 4 : 3, 'name' => $product->name, 'item' => route('product.show', $product)],
+        $crumbCategory ? ['@type' => 'ListItem', 'position' => 3, 'name' => $crumbCategory->name, 'item' => route('shop.index', ['category' => $crumbCategory->slug])] : null,
+        ['@type' => 'ListItem', 'position' => $crumbCategory ? 4 : 3, 'name' => $product->name, 'item' => route('product.show', $product)],
     ])),
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}
 </script>
@@ -52,14 +35,17 @@
             // stock for a bundle's placeholder, so JS treats both uniformly.
             'stock' => $v->inStock() ? $v->availableQty() : 0,
         ])->values();
-        $pcats = $product->categories->isNotEmpty() ? $product->categories : collect([$product->category])->filter();
+        $pcats = ($product->categories->isNotEmpty() ? $product->categories : collect([$product->category])->filter())->where('is_active', true);
         $gallery = $product->images->isNotEmpty()
             ? $product->images->map(fn ($i) => ['src' => $i->path, 'alt' => $i->alt ?: $product->name])->values()
             : collect([['src' => '/placeholder?w=900&h=1100', 'alt' => $product->name]]);
         $guide = $product->sizeGuide && $product->sizeGuide->is_active ? $product->sizeGuide : null;
         $policyPage = \App\Models\Page::query()->published()->where('slug', 'shipping-returns')->first();
         $policy = preg_replace('#<h1\b[^>]*>.*?</h1>#is', '', collect($policyPage?->blocks)->where('type', 'html')->pluck('data.html')->implode(''));
-        $freeOver = (int) (\App\Models\ShippingMethod::whereNotNull('free_over')->where('free_over', '>', 0)->min('free_over') ?? 0);
+        $freeOver = (int) (\App\Models\ShippingMethod::where('is_active', true)->whereNotNull('free_over')->where('free_over', '>', 0)->min('free_over') ?? 0);
+        // Written in one language in the admin: shown inline only when it matches the page.
+        $policy = (bool) preg_match('/\p{Arabic}/u', strip_tags($policy)) === (app()->getLocale() === 'fa') ? $policy : '';
+        $comma = app()->getLocale() === 'fa' ? '، ' : ', ';
         $sku = $product->variants->first()?->sku;
         $crumb = 'inline-flex min-h-11 min-w-11 items-center justify-center hover:text-brand-900';
         $summaryRow = 'flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 text-[0.9375rem] font-semibold text-brand-900 [&::-webkit-details-marker]:hidden';
@@ -70,9 +56,9 @@
             <a href="{{ route('home') }}" class="{{ $crumb }}">{{ __('Home') }}</a>
             <span aria-hidden="true">/</span>
             <a href="{{ route('shop.index') }}" class="{{ $crumb }}">{{ __('Shop') }}</a>
-            @if ($product->category)
+            @if ($crumbCategory)
                 <span aria-hidden="true">/</span>
-                <a href="{{ route('shop.index', ['category' => $product->category->slug]) }}" class="{{ $crumb }}">{{ $product->category->name }}</a>
+                <a href="{{ route('shop.index', ['category' => $crumbCategory->slug]) }}" class="{{ $crumb }}">{{ $crumbCategory->name }}</a>
             @endif
         </nav>
 
@@ -125,8 +111,8 @@
             <div class="contents" x-data="productLightbox({{ $lightboxImages->toJson() }})"
                  x-on:open-lightbox.window="open($event.detail?.index ?? 0)"
                  x-on:keydown.escape.window="close()"
-                 x-on:keydown.arrow-right.window="visible && prev()"
-                 x-on:keydown.arrow-left.window="visible && next()"
+                 x-on:keydown.arrow-right.window="visible && {{ app()->getLocale() === 'fa' ? 'prev' : 'next' }}()"
+                 x-on:keydown.arrow-left.window="visible && {{ app()->getLocale() === 'fa' ? 'next' : 'prev' }}()"
                  x-cloak>
                 <div x-show="visible" x-transition.opacity
                      @click.self="close()"
@@ -138,17 +124,17 @@
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
                     </button>
 
-                    {{-- Prev / Next (RTL: prev = right arrow visually) --}}
+                    {{-- Prev at the start side, next at the end side; the arrows mirror in RTL. --}}
                     <template x-if="images.length > 1">
                         <button type="button" @click.stop="prev()" aria-label="{{ __('Previous') }}"
-                                class="absolute end-4 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 sm:end-8">
-                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+                                class="absolute start-4 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 sm:start-8">
+                            <svg class="h-5 w-5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
                         </button>
                     </template>
                     <template x-if="images.length > 1">
                         <button type="button" @click.stop="next()" aria-label="{{ __('Next') }}"
-                                class="absolute start-4 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 sm:start-8">
-                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+                                class="absolute end-4 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 sm:end-8">
+                            <svg class="h-5 w-5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
                         </button>
                     </template>
 
@@ -324,7 +310,8 @@
                         @endif
                     </div>
 
-                    {{-- Delivery and returns, from the shipping methods and the shipping-returns page. --}}
+                    {{-- Delivery and returns, from the shipping methods and the shipping-returns page (not for items another shop sells). --}}
+                    @unless ($product->isExternal())
                     <ul class="mt-5 space-y-1 border-t border-brand-200 pt-4 text-meta text-brand-700">
                         <li>{{ __('Orders are prepared and dispatched once payment is confirmed.') }}</li>
                         @if ($freeOver > 0)
@@ -333,6 +320,7 @@
                         <li>{{ __('Unworn items can be returned within 7 days.') }}</li>
                         <li class="text-brand-500">{{ __('Fast Delivery') }} · {{ __('Secure Payment') }} · {{ __('Authenticity Guaranteed') }}</li>
                     </ul>
+                    @endunless
 
                     {{-- Share --}}
                     <div class="mt-2 flex flex-wrap items-center gap-4 text-meta text-brand-600">
@@ -366,7 +354,7 @@
                     <summary class="{{ $summaryRow }}">{{ __('Product Details') }} <span aria-hidden="true" class="text-lg font-normal transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none">+</span></summary>
                     <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 pb-5 text-sm text-brand-800">
                         @if ($pcats->isNotEmpty())
-                            <dt class="text-brand-500">{{ __('Category') }}</dt><dd>{{ $pcats->pluck('name')->implode('، ') }}</dd>
+                            <dt class="text-brand-500">{{ __('Category') }}</dt><dd>{{ $pcats->pluck('name')->implode($comma) }}</dd>
                         @endif
                         @if ($product->collection)
                             <dt class="text-brand-500">{{ __('Collection') }}</dt><dd>{{ $product->collection->name }}</dd>
@@ -375,10 +363,10 @@
                             <dt class="text-brand-500">{{ __('Brand') }}</dt><dd>{{ $product->brand }}</dd>
                         @endif
                         @if ($sizes->isNotEmpty())
-                            <dt class="text-brand-500">{{ __('Sizes') }}</dt><dd>{{ $sizes->implode('، ') }}</dd>
+                            <dt class="text-brand-500">{{ __('Sizes') }}</dt><dd>{{ $sizes->implode($comma) }}</dd>
                         @endif
                         @if ($colors->isNotEmpty())
-                            <dt class="text-brand-500">{{ __('Colours') }}</dt><dd>{{ $colors->pluck('name')->implode('، ') }}</dd>
+                            <dt class="text-brand-500">{{ __('Colours') }}</dt><dd>{{ $colors->pluck('name')->implode($comma) }}</dd>
                         @endif
                         @if ($sku)
                             <dt class="text-brand-500">{{ __('SKU') }}</dt><dd dir="ltr" class="text-end">{{ $sku }}</dd>
@@ -391,6 +379,7 @@
                         <div class="pb-5">@include('product._size-guide')</div>
                     </details>
                 @endif
+                @unless ($product->isExternal())
                 <details class="group border-b border-brand-200">
                     <summary class="{{ $summaryRow }}">{{ __('Shipping and returns') }} <span aria-hidden="true" class="text-lg font-normal transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none">+</span></summary>
                     <div class="pb-5">
@@ -400,6 +389,7 @@
                         <a href="{{ route('page', 'shipping-returns') }}" class="mt-2 inline-flex min-h-11 items-center text-meta font-medium text-brand-900 underline underline-offset-4">{{ __('Shipping and returns page') }}</a>
                     </div>
                 </details>
+                @endunless
             </div>
         </div>
 

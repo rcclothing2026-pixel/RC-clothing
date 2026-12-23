@@ -9,7 +9,7 @@
         $total = \App\Support\Money::toPersianDigits((string) $products->total());
         $filterCount = collect(['size', 'q', 'in_stock'])->filter(fn ($k) => request($k))->count() + (request('min') || request('max') ? 1 : 0);
         $hasFilters = $filterCount > 0;
-        $keep = array_filter(['sort' => request('sort')]);
+        $keep = array_filter(request()->except(['category', 'collection', 'shelf', 'page']), fn ($v) => is_string($v) && $v !== '');
         $allActive = ! request('category') && ! request('collection') && ! request('shelf');
     @endphp
 

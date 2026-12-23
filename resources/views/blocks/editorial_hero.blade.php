@@ -31,7 +31,7 @@
         default   => 'min-h-[calc(92svh-3.5rem)] md:min-h-dvh',
     };
     // Custom height → inline min-height in vh (no Tailwind purge risk).
-    $heightStyle = $isCustom ? "min-height: min({$customVh}vh, calc(92svh - 3.5rem));" : '';
+    $heightStyle = $isCustom ? "min-height: {$customVh}vh;" : '';
     // Image positioning + fit: natural lays out as block flow (drives the
     // section's height), every other mode covers absolutely from inset-0.
     // Slides are always absolute-positioned (the crossfade slider needs it).
@@ -120,7 +120,7 @@
 
 @if (! empty($slides))
     <section data-editorial-hero
-             class="relative w-full overflow-hidden bg-brand-900 {{ $heightClass }} {{ $isNatural ? 'max-md:max-h-[calc(92svh-3.5rem)]' : '' }}"
+             class="relative w-full overflow-hidden bg-brand-900 {{ $heightClass }}"
              style="{{ $sectionStyle }} {{ $heightStyle }}"
              x-data="{
                  i: 0,
@@ -265,11 +265,13 @@
 
                 // Copy needs 4.5:1 over any photo, so it gets a band of shade behind
                 // the text only (top, middle or bottom, per breakpoint); the rest of
-                // the photo stays clear. The admin's own slide tint still applies.
+                // the photo stays clear. The block's overlay option sets how dark the band is
+                // («none» removes it); the admin's own slide tint still applies.
                 $hasCopy = $kicker !== '' || $title !== '' || $subtitle !== '';
-                $scrim = function (string $position) use ($isDark): string {
-                    $on = $isDark ? 'rgb(255 255 255 / .72)' : 'color-mix(in srgb, var(--color-brand-950) 60%, transparent)';
-                    $off = $isDark ? 'rgb(255 255 255 / .1)' : 'color-mix(in srgb, var(--color-brand-950) 8%, transparent)';
+                [$bandOn, $bandOff] = match ($data['overlay'] ?? 'soft') { 'medium' => [68, 16], 'strong' => [78, 32], default => [60, 8] };
+                $scrim = function (string $position) use ($isDark, $bandOn, $bandOff): string {
+                    $on = $isDark ? 'rgb(255 255 255 / '.($bandOn + 12).'%)' : "color-mix(in srgb, var(--color-brand-950) {$bandOn}%, transparent)";
+                    $off = $isDark ? "rgb(255 255 255 / {$bandOff}%)" : "color-mix(in srgb, var(--color-brand-950) {$bandOff}%, transparent)";
 
                     return 'background-image: linear-gradient(to bottom, '.match ($position[0] ?? 'm') {
                         't' => "$on 55%, $off",
@@ -279,7 +281,8 @@
                 };
 
                 // CTA style
-                $ctaCls = match ($slide['cta_style'] ?? 'underline') {
+                $ctaCls = match ($slide['cta_style'] ?? '') {
+                    'underline'   => 'inline-flex min-h-11 items-center text-base font-semibold underline decoration-2 underline-offset-8 transition hover:opacity-70 '.$textClass.' '.$underlineClass,
                     'pill-light'  => 'btn-primary !border-white !bg-white !text-brand-900 hover:!bg-brand-100',
                     'pill-dark'   => 'btn-primary !border-brand-900 !bg-brand-900 hover:!bg-brand-800',
                     'ghost'       => 'btn-secondary '.($isDark ? '' : '!border-white !text-white hover:!bg-white hover:!text-brand-900'),
@@ -309,7 +312,7 @@
                 @elseif ($overlayClass && ! $hasCopy)
                     <div class="absolute inset-0 {{ $overlayClass }}"></div>
                 @endif
-                @if ($hasCopy)
+                @if ($hasCopy && ($data['overlay'] ?? 'soft') !== 'none')
                     <div class="absolute inset-0 md:hidden" style="{{ $scrim((string) ($slide['position_mobile'] ?? 'mc')) }}"></div>
                     <div class="absolute inset-0 hidden md:block" style="{{ $scrim((string) ($slide['position_desktop'] ?? 'mc')) }}"></div>
                 @endif

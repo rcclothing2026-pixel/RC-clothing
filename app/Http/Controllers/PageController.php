@@ -27,6 +27,8 @@ class PageController extends Controller
         // Page-builder pages take precedence, so the admin can publish new
         // landing pages (or override a static one) at /page/{slug}.
         if ($page = Page::query()->published()->where('is_home', false)->where('slug', $slug)->first()) {
+            request()->route()->setParameter('slug', $page->slug);
+
             return view('page', ['page' => $page]);
         }
 

@@ -19,20 +19,28 @@ class ShopController extends Controller
 
         $query = Product::active()->with(['images', 'variants', 'category']);
 
+        // Each listing key is replaced by the record's real slug, so the canonical
+        // URL is right even when the database matched it case-insensitively.
         // Filter: category — match ANY of the product's categories (multi-category).
         if ($slug = $request->string('category')->toString()) {
-            $activeCategory = Category::where('slug', $slug)->where('is_active', true)->first();
+            $activeCategory = Category::where('slug', $slug)->firstOrFail();
+            abort_unless($activeCategory->is_active, redirect()->route('shop.index')); // hidden, but old links exist
+            $request->query->set('category', $activeCategory->slug);
             $query->whereHas('categories', fn ($q) => $q->where('slug', $slug));
         }
 
         // Filter: collection
         if ($cslug = $request->string('collection')->toString()) {
-            $activeCollection = Collection::where('slug', $cslug)->where('is_active', true)->first();
+            $activeCollection = Collection::where('slug', $cslug)->firstOrFail();
+            abort_unless($activeCollection->is_active, redirect()->route('shop.index'));
+            $request->query->set('collection', $activeCollection->slug);
             $query->whereHas('collection', fn ($q) => $q->where('slug', $cslug));
         }
 
         // Filter: campaign shelf (config/campaigns.php), shown like a collection.
-        if (($shelfSlug = $request->string('shelf')->toString()) && ($shelf = \App\Support\Campaigns::shelf($shelfSlug))) {
+        if ($shelfSlug = $request->string('shelf')->toString()) {
+            abort_unless(is_array(config('campaigns.shelves')[$shelfSlug] ?? null), 404);
+            abort_unless($shelf = \App\Support\Campaigns::shelf($shelfSlug), redirect()->route('shop.index')); // ended campaign
             \App\Support\Campaigns::applyShelf($query, $shelf);
             $activeCollection = \App\Support\Campaigns::shelfCollection($shelf);
         }
@@ -59,7 +67,7 @@ class ShopController extends Controller
 
         // Filter: in-stock only — at least one active variant with stock > 0
         if ($request->boolean('in_stock')) {
-            $query->whereHas('variants', fn ($q) => $q->where('is_active', true)->where('stock_qty', '>', 0));
+            $query->where($this->inStock(...));
         }
 
         // Sort. «پرفروش» (bestseller) orders by total quantity sold across all
@@ -81,6 +89,7 @@ class ShopController extends Controller
         $query->orderByDesc('id');
 
         $products = $query->paginate(12)->withQueryString();
+        abort_if($products->currentPage() > max(1, $products->lastPage()), 404);
 
         $sizes = ['S', 'M', 'L', 'XL'];
 
@@ -93,6 +102,12 @@ class ShopController extends Controller
         $maxPrice = (int) ceil($catalogueMax / 100_000) * 100_000;
 
         $shopData = compact('products', 'categories', 'sizes', 'activeCategory', 'activeCollection', 'maxPrice');
+
+        $listing = $activeCollection ?? $activeCategory;
+        // Filtered, sorted and empty listings stay out of the index.
+        $shopData['seoNoindex'] = $request->anyFilled(['q', 'sort', 'min', 'max', 'size', 'in_stock'])
+            || ($listing && $products->total() === 0);
+        $shopData['seoJsonLd'] = $listing && $products->isNotEmpty() ? $this->listingJsonLd($listing->name, $products) : [];
 
         // Render the shop through the page builder so admins can add blocks
         // (banners, text…) around the product listing. The provisioned page
@@ -111,17 +126,54 @@ class ShopController extends Controller
         return view('shop.index', $shopData);
     }
 
-    /** Products with a photo and in stock first (a bundle: every child in stock). */
-    private function shelfOrder(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    /** An active size in stock; for a bundle, every child in stock. */
+    private function inStock(\Illuminate\Database\Eloquent\Builder $w): void
     {
-        $ready = Product::query()->select('id')->whereHas('images')->where(fn ($w) => $w
-            ->where(fn ($p) => $p->where('is_bundle', false)
-                ->whereHas('variants', fn ($v) => $v->where('is_active', true)->where('stock_qty', '>', 0)))
+        $w->where(fn ($p) => $p->where('is_bundle', false)
+            ->whereHas('variants', fn ($v) => $v->where('is_active', true)->where('stock_qty', '>', 0)))
             ->orWhere(fn ($p) => $p->where('is_bundle', true)->whereHas('bundleItems')
                 ->whereDoesntHave('bundleItems', fn ($i) => $i->whereDoesntHave('variant', fn ($v) => $v
-                    ->where('is_active', true)->whereColumn('stock_qty', '>=', 'bundle_items.quantity')))));
+                    ->where('is_active', true)->whereColumn('stock_qty', '>=', 'bundle_items.quantity'))));
+    }
+
+    /** Products with a photo and in stock first. */
+    private function shelfOrder(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        $ready = Product::query()->select('id')->whereHas('images')->where($this->inStock(...));
 
         return $query->orderByRaw('case when products.id in ('.$ready->toSql().') then 0 else 1 end', $ready->getBindings());
+    }
+
+    /** CollectionPage (the products on this page) + BreadcrumbList. */
+    private function listingJsonLd(string $name, \Illuminate\Contracts\Pagination\LengthAwarePaginator $products): array
+    {
+        $url = \App\Support\Seo::canonical();
+        $item = fn (int $position, array $data) => ['@type' => 'ListItem', 'position' => $position] + $data;
+
+        return [
+            [
+                '@context' => 'https://schema.org',
+                '@type' => 'CollectionPage',
+                'name' => $name,
+                'url' => $url,
+                'mainEntity' => [
+                    '@type' => 'ItemList',
+                    'itemListElement' => collect($products->items())->values()->map(fn (Product $p, int $i) => $item($i + 1, [
+                        'name' => $p->name,
+                        'url' => route('product.show', $p),
+                    ]))->all(),
+                ],
+            ],
+            [
+                '@context' => 'https://schema.org',
+                '@type' => 'BreadcrumbList',
+                'itemListElement' => [
+                    $item(1, ['name' => __('Home'), 'item' => route('home')]),
+                    $item(2, ['name' => __('Shop'), 'item' => route('shop.index')]),
+                    $item(3, ['name' => $name, 'item' => $url]),
+                ],
+            ],
+        ];
     }
 
     /** «بسته‌ها و ست‌ها»: bundle products, then live and upcoming sets. */

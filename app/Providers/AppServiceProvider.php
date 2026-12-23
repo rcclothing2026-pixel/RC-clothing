@@ -111,16 +111,20 @@ class AppServiceProvider extends ServiceProvider
         // multi-line arrays collide badly with Blade's directive scanner
         // (@php/@json), so the layout only echoes these pre-built strings.
         View::composer('layouts.app', function ($view) use ($site) {
-            $req = request();
             $locale = app()->getLocale();
-            $urlFa = $req->fullUrlWithoutQuery(['lang']);   // Persian = clean URL
-            $urlEn = $req->fullUrlWithQuery(['lang' => 'en']);
+            $urlFa = \App\Support\Seo::canonical();   // Persian = clean URL
+            $urlEn = \App\Support\Seo::canonical('en');
             $brand = ($site['site.store_name'] ?? null) ?: 'Racket Club';
+            $profile = fn (string $base, ?string $v) => ($v = trim((string) $v)) === '' ? null
+                : (str_starts_with($v, 'http') ? $v : $base.ltrim($v, '@/'));
             $social = array_values(array_filter([
-                ! empty($site['site.instagram']) ? 'https://instagram.com/'.ltrim($site['site.instagram'], '@') : null,
-                ! empty($site['site.telegram']) ? 'https://t.me/'.ltrim($site['site.telegram'], '@') : null,
-                ! empty($site['site.whatsapp']) ? 'https://wa.me/'.preg_replace('/\D/', '', $site['site.whatsapp']) : null,
+                $profile('https://instagram.com/', $site['site.instagram'] ?? null),
+                $profile('https://t.me/', $site['site.telegram'] ?? null),
+                empty($site['site.whatsapp']) ? null : 'https://wa.me/'.preg_replace('/\D/', '', (string) $site['site.whatsapp']),
             ]));
+            $phone = trim((string) (($site['site.contact_phone'] ?? null) ?: ($site['site.support_phone'] ?? '')));
+            $email = trim((string) ($site['site.contact_email'] ?? ''));
+            $address = trim((string) ($site['site.address'] ?? ''));
             $org = array_filter([
                 '@context' => 'https://schema.org',
                 '@type' => 'Organization',
@@ -129,6 +133,13 @@ class AppServiceProvider extends ServiceProvider
                 'url' => url('/'),
                 'logo' => asset('brand/mark-navy.svg'),
                 'sameAs' => $social ?: null,
+                'contactPoint' => $phone !== '' || $email !== '' ? array_filter([
+                    '@type' => 'ContactPoint',
+                    'telephone' => $phone,
+                    'email' => $email,
+                    'contactType' => 'customer service',
+                ]) : null,
+                'address' => $address !== '' ? ['@type' => 'PostalAddress', 'streetAddress' => $address, 'addressCountry' => 'IR'] : null,
             ]);
             $website = [
                 '@context' => 'https://schema.org',
@@ -142,13 +153,13 @@ class AppServiceProvider extends ServiceProvider
                 ],
             ];
             $view->with([
-                'seoCanonical' => $locale === config('app.locale', 'fa') ? $urlFa : $urlEn,
+                'seoCanonical' => $locale === 'fa' ? $urlFa : $urlEn,
                 'seoUrlFa' => $urlFa,
                 'seoUrlEn' => $urlEn,
                 'seoBrand' => $brand,
                 'seoOgLocale' => $locale === 'fa' ? 'fa_IR' : 'en_US',
-                'orgJsonLd' => json_encode($org, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                'siteJsonLd' => json_encode($website, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'orgJsonLd' => \App\Support\Seo::json($org),
+                'siteJsonLd' => \App\Support\Seo::json($website),
             ]);
         });
 

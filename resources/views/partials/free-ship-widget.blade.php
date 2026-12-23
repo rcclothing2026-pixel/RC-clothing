@@ -5,7 +5,7 @@
     the page flow, so it never covers content. Dismissible for the session.
 --}}
 @php
-    $__fsThreshold = (int) (\App\Models\ShippingMethod::whereNotNull('free_over')->where('free_over', '>', 0)->min('free_over') ?? 0);
+    $__fsThreshold = (int) (\App\Models\ShippingMethod::where('is_active', true)->whereNotNull('free_over')->where('free_over', '>', 0)->min('free_over') ?? 0);
     $__fsCart = app(\App\Services\Cart\Cart::class);
 @endphp
 @if ($__fsThreshold > 0 && ! request()->routeIs('cart.*', 'checkout.*'))
@@ -18,7 +18,7 @@
             get reached() { return this.subtotal >= this.threshold; },
             get remaining() { return Math.max(0, this.threshold - this.subtotal); },
             get pct() { return Math.min(100, Math.round(this.subtotal / this.threshold * 100)); },
-            get remainingLabel() { return new Intl.NumberFormat('en-US').format(this.remaining) + ' Toman'; },
+            get remainingLabel() { return new Intl.NumberFormat('en-US').format(this.remaining) + @js(app()->getLocale() === 'fa' ? ' تومان' : ' Toman'); },
             get visible() { return !this.dismissed && this.count > 0; },
             dismiss() { this.dismissed = true; sessionStorage.setItem('fsw_dismissed', '1'); },
             init() {

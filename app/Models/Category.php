@@ -45,6 +45,12 @@ class Category extends Model
         return $this->hasMany(Category::class, 'parent_id');
     }
 
+    /** Its own photo, else one from its newest product (BlockData::withPhotos loads those in one go). */
+    public function tilePhoto(): ?string
+    {
+        return $this->image_path ?: ($this->relationLoaded('products') ? $this->products->first()?->primary_image_url : null);
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);

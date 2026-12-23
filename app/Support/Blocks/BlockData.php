@@ -97,6 +97,15 @@ class BlockData
         return $query->get();
     }
 
+    /** Load the newest pictured product of every category that has no photo of its own (for category tiles). */
+    public static function withPhotos(Collection $categories): Collection
+    {
+        \Illuminate\Database\Eloquent\Collection::make($categories->reject(fn ($c) => $c->image_path)->all())
+            ->load(['products' => fn ($q) => $q->where('is_active', true)->whereHas('images')->with('images')->latest()->limit(1)]);
+
+        return $categories;
+    }
+
     /**
      * Active collections for the collection-scroller block. Optional `ref`
      * (comma-separated slugs) picks specific ones; otherwise all by position.

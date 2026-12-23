@@ -95,7 +95,7 @@ class CatalogSeeder extends Seeder
                         'size' => $size,
                         'color' => $colorName,
                         'color_hex' => $hex,
-                        'sku' => strtoupper(Str::random(3)).'-'.($product->id).'-'.$size,
+                        'sku' => strtoupper(Str::random(6)).'-'.($product->id).'-'.$size,
                         'stock_qty' => random_int(0, 12),
                         'is_active' => true,
                     ]);
