@@ -141,3 +141,18 @@ test('the recommended row never reads as a bare «looser», and a thick layer is
     c.layers = false;
     assert.doesNotMatch(c.reason(), /layersIncluded/);
 });
+
+test('sizes without measurements are never called larger or smaller than the last row', () => {
+    const chart = { type: 'top', rows: [{ size: 'S', chest: [88, 92] }, { size: 'M', chest: [94, 98] }] };
+    const big = (sold) => {
+        saved.clear();
+        const c = sizeAdvisor({ chart, sizes: sold, fa: false, t });
+        c.$nextTick = () => {};
+        Object.assign(c, { height: '185', weight: '110', body: 'male', chest: '130' });
+        c.submit();
+        assert.equal(c.result.status, 'too_big');
+        return c.reason();
+    };
+    assert.match(big(['S', 'M', 'L']), /\[partial_too_big\]/);
+    assert.match(big(['S', 'M']), /\[too_big\]/);
+});

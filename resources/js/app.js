@@ -657,7 +657,21 @@ function initPopups() {
         else localStorage.setItem(key(p.id), String(Date.now()));
     };
 
+    // Never on top of an open dialog (the size advisor, the cart): wait until it is closed.
+    const dialogOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some((d) => {
+        const r = d.getBoundingClientRect();
+        return r.width > 0 && r.right > 0 && r.left < window.innerWidth && getComputedStyle(d).visibility !== 'hidden';
+    });
+
     function show() {
+        if (dialogOpen()) {
+            const waiting = setInterval(() => {
+                if (dialogOpen()) return;
+                clearInterval(waiting);
+                setTimeout(show, 3000);
+            }, 500);
+            return;
+        }
         const overlay = document.createElement('div');
         overlay.className = 'popup-overlay';
         overlay.style.cssText = 'position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(40,40,40,.55);padding:16px;';

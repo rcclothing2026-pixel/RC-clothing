@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SizeGuide;
@@ -156,38 +157,45 @@ class SizeAdvisorTest extends TestCase
         $this->assertSame($other->id, $elsewhere->fresh()->size_guide_id);
     }
 
-    public function test_data_migration_adds_one_body_guide_for_letter_sized_products_without_one(): void
+    private function inCategory(string $slug, string $name, array $sizes, array $attributes = []): Product
     {
-        SizeGuide::query()->delete(); // migrating the empty test database already made one
+        $category = Category::firstOrCreate(['slug' => $slug], ['name' => $name, 'is_active' => true]);
+
+        return $this->product($sizes, $attributes + ['slug' => 'p-'.Product::count(), 'category_id' => $category->id]);
+    }
+
+    public function test_data_migration_gives_tops_and_trousers_their_own_guide_by_category(): void
+    {
+        SizeGuide::query()->delete(); // migrating the empty test database already made them
         $own = $this->guide(['name' => 'own']);
-        $tee = $this->product(['S', 'M', 'L'], ['slug' => 'tee']);
-        $kept = $this->product(['M', 'L'], ['slug' => 'kept', 'size_guide_id' => $own->id]);
-        $single = $this->product(['M', '42'], ['slug' => 'single']);
+        $tee = $this->inCategory('tyshrt', 'تی‌شرت', ['S', 'M', 'L']);
+        $jumper = $this->inCategory('gampr', 'جامپر', ['M', 'L']);
+        $shorts = $this->inCategory('shlvark', 'شلوارک', ['M', 'L']);
+        $sleeves = $this->inCategory('short-sleeve-tshirt', 'آستین کوتاه', ['M', 'L']);
+        $socks = $this->inCategory('mtfrkh', 'متفرقه', ['S', 'M']);
+        $cap = $this->inCategory('klah', 'کلاه', ['S', 'M']);
+        $kept = $this->inCategory('tyshrt', 'تی‌شرت', ['M', 'L'], ['size_guide_id' => $own->id]);
+        $numbered = $this->inCategory('tyshrt', 'تی‌شرت', ['M', '42']);
         $migration = require database_path('migrations/2026_12_24_000001_add_body_size_guide.php');
 
         $migration->up();
         $migration->up();
 
-        $this->assertSame(2, SizeGuide::count());
-        $guide = SizeGuide::where('name', 'راهنمای سایز بدن')->firstOrFail();
-        $this->assertSame('top', $guide->chart['type']);
-        $this->assertSame(['size' => 'S', 'chest' => [88, 92]], $guide->chartRows()[0]);
-        $this->assertStringContainsString('106–110', $guide->content);
-        $this->assertSame($guide->id, $tee->fresh()->size_guide_id);
+        $this->assertSame(3, SizeGuide::count());
+        $tops = SizeGuide::where('name', 'like', '%Tops size guide')->firstOrFail();
+        $bottoms = SizeGuide::where('name', 'like', '%trousers size guide')->firstOrFail();
+        $this->assertSame(['type' => 'top', 'rows' => [['size' => 'S'], ['size' => 'M'], ['size' => 'L'], ['size' => 'XL']]], $tops->chart);
+        $this->assertSame('pants', $bottoms->chart['type']);
+        $this->assertStringContainsString('106–110', $tops->content);
+        $this->assertStringContainsString('112–116', $bottoms->content);
+        foreach ([$tee, $jumper, $sleeves] as $product) {
+            $this->assertSame($tops->id, $product->fresh()->size_guide_id);
+        }
+        $this->assertSame($bottoms->id, $shorts->fresh()->size_guide_id);
         $this->assertSame($own->id, $kept->fresh()->size_guide_id);
-        $this->assertNull($single->fresh()->size_guide_id);
-    }
-
-    public function test_data_migration_leaves_a_shop_with_a_chart_alone(): void
-    {
-        SizeGuide::query()->delete(); // migrating the empty test database already made one
-        $this->guide(['chart' => self::CHART]);
-        $tee = $this->product(['S', 'M'], ['slug' => 'tee']);
-
-        (require database_path('migrations/2026_12_24_000001_add_body_size_guide.php'))->up();
-
-        $this->assertSame(1, SizeGuide::count());
-        $this->assertNull($tee->fresh()->size_guide_id);
+        foreach ([$socks, $cap, $numbered] as $product) {
+            $this->assertNull($product->fresh()->size_guide_id);
+        }
     }
 
     public function test_the_advisor_is_translated_in_both_languages(): void

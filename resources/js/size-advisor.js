@@ -133,7 +133,18 @@ export default function sizeAdvisor({ chart, sizes, fa, t, brands = SHOE_BRANDS 
             this.back = step < this.step;
             this.step = step;
             this.error = '';
-            this.$nextTick(() => this.$refs[step === 1 ? `step1_${this.need.ask}` : `step${step}`].focus());
+            this.$nextTick(() => this.focusWhenShown(step === 1 ? `step1_${this.need.ask}` : `step${step}`));
+        },
+        // WebKit: the new step can still be display:none here, and a hidden heading takes no focus.
+        focusWhenShown(ref, tries = 20) {
+            const el = this.$refs[ref];
+            if (!el) return;
+            el.focus();
+            if (document.activeElement !== el && tries) setTimeout(() => this.focusWhenShown(ref, tries - 1), 20);
+        },
+        // Sizes without measurements: the end of the table is not the end of the range.
+        outOfRange(key) {
+            return this.result.complete === false ? `partial_${key}` : key;
         },
 
         // Only brands that have a table for this shopper's group.
@@ -305,7 +316,7 @@ export default function sizeAdvisor({ chart, sizes, fa, t, brands = SHOE_BRANDS 
                 const larger = toNumber(r.size) > toNumber(r.second);
                 out.push(this.say(larger ? 'between_shoe' : 'between_foot', { size: r.size, second: r.second, small: r.second, large: r.size }));
             } else {
-                out.push(this.say(r.status === 'good' ? 'good_shoe' : `${r.status}_foot`, { size: r.size }));
+                out.push(this.say(r.status === 'good' ? 'good_shoe' : this.outOfRange(`${r.status}_foot`), { size: r.size }));
             }
             return out.join(' ');
         },
@@ -325,7 +336,7 @@ export default function sizeAdvisor({ chart, sizes, fa, t, brands = SHOE_BRANDS 
             } else if (r.status === 'good') {
                 out.push(this.say(`good${plain}`, { size: r.size, fit: this.t.fits[this.fit] }));
             } else {
-                out.push(this.say(`${r.status}${this.suffix(r.lead)}`, { size: r.size }));
+                out.push(this.say(this.outOfRange(`${r.status}${this.suffix(r.lead)}`), { size: r.size }));
             }
             const legs = r.rows.find((row) => row.size === r.size)?.legs ?? 0;
             if (legs < -3) out.push(this.say('legsShort', { size: r.size }));

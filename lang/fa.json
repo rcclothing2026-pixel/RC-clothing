@@ -590,5 +590,11 @@
     "This is only a preview. The button below still selects our suggested size (:size).": "این فقط پیش‌نمایش است؛ دکمهٔ زیر سایز پیشنهادی ما (:size) را انتخاب می‌کند.",
     "snug": "جذب",
     "regular": "معمولی",
-    "loose": "آزاد"
+    "loose": "آزاد",
+    "The largest size in the table (:size) may be tight on you. Other sizes are sold too, but the table has no measurements for them.": "بزرگ‌ترین سایزی که در جدول اندازه دارد (:size) هم ممکن است برایتان تنگ باشد. سایزهای دیگری هم فروخته می‌شوند که اندازه‌شان در جدول نیست.",
+    "The smallest size in the table (:size) may be loose on you. Other sizes are sold too, but the table has no measurements for them.": "کوچک‌ترین سایزی که در جدول اندازه دارد (:size) هم ممکن است برایتان آزاد باشد. سایزهای دیگری هم فروخته می‌شوند که اندازه‌شان در جدول نیست.",
+    "The largest size in the table (:size) may be too small for you. Other sizes are sold too, but the table has no measurements for them.": "بزرگ‌ترین سایزی که در جدول اندازه دارد (:size) هم ممکن است برایتان کوچک باشد. سایزهای دیگری هم فروخته می‌شوند که اندازه‌شان در جدول نیست.",
+    "The smallest size in the table (:size) may be too big for you. Other sizes are sold too, but the table has no measurements for them.": "کوچک‌ترین سایزی که در جدول اندازه دارد (:size) هم ممکن است برایتان بزرگ باشد. سایزهای دیگری هم فروخته می‌شوند که اندازه‌شان در جدول نیست.",
+    "The largest size in the table (:size) may be short on you. Other sizes are sold too, but the table has no measurements for them.": "بزرگ‌ترین سایزی که در جدول اندازه دارد (:size) هم ممکن است برایتان کوتاه باشد. سایزهای دیگری هم فروخته می‌شوند که اندازه‌شان در جدول نیست.",
+    "The smallest size in the table (:size) may be long on you. Other sizes are sold too, but the table has no measurements for them.": "کوچک‌ترین سایزی که در جدول اندازه دارد (:size) هم ممکن است برایتان بلند باشد. سایزهای دیگری هم فروخته می‌شوند که اندازه‌شان در جدول نیست."
 }

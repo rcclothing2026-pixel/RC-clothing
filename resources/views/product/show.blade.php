@@ -473,9 +473,9 @@
              }" @open-size-guide.window="show()" x-cloak>
             <div x-show="open" x-transition.opacity class="fixed inset-0 z-[60] flex items-center justify-center p-4" @keydown.escape.window="hide()">
                 <div @click="hide()" class="absolute inset-0 bg-brand-950/50"></div>
-                <div role="dialog" aria-modal="true" aria-label="{{ $guide->name }}" class="relative z-10 max-h-[85vh] w-full max-w-2xl overflow-auto bg-white p-5">
+                <div role="dialog" aria-modal="true" aria-label="{{ __('Size Guide') }}" class="relative z-10 max-h-[85vh] w-full max-w-2xl overflow-auto bg-white p-5">
                     <div class="mb-4 flex items-center justify-between gap-3 border-b border-brand-200 pb-2">
-                        <h3 class="text-base font-bold text-brand-900">{{ $guide->name }}</h3>
+                        <h3 class="text-base font-bold text-brand-900">{{ __('Size Guide') }}</h3>
                         <button type="button" x-ref="close" @click="hide()" class="grid h-11 w-11 shrink-0 place-items-center text-2xl leading-none text-brand-600" aria-label="{{ __('Close') }}">&times;</button>
                     </div>
                     @include('product._size-guide')
