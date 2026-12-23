@@ -24,7 +24,7 @@
                 @endif
             </x-empty-state>
         @else
-            <div class="grid gap-8 lg:grid-cols-[1fr_320px]">
+            <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <div class="space-y-4">
                     @foreach ($lines as $line)
                         @php($variant = $line['variant'])
@@ -45,7 +45,7 @@
                                     @if ($variant->size)<span>{{ __('Size') }}: {{ $variant->size }}</span>@endif
                                 </p>
                                 <x-stoqs-promo-note :variant="$variant" />
-                                <div class="mt-auto flex items-center justify-between gap-3 pt-3">
+                                <div class="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-3">
                                     {{-- +/- stepper --}}
                                     <form action="{{ route('cart.update') }}" method="POST" data-cart-stepper
                                           data-unit-price="{{ $variant->price }}">
@@ -65,7 +65,7 @@
                                             </button>
                                         </div>
                                     </form>
-                                    <span class="text-sm font-bold text-brand-900 fa-num" data-line-total>{{ \App\Support\Money::toman($line['line_total']) }}</span>
+                                    <span class="whitespace-nowrap text-sm font-bold text-brand-900 fa-num" data-line-total>{{ \App\Support\Money::toman($line['line_total']) }}</span>
                                 </div>
                             </div>
                             {{-- Remove --}}

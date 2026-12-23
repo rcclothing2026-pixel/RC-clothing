@@ -22,7 +22,7 @@
             </div>
         </div>
 
-        <form action="{{ route('checkout.place') }}" method="POST" class="grid gap-8 lg:grid-cols-[1fr_340px]" data-checkout
+        <form action="{{ route('checkout.place') }}" method="POST" class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]" data-checkout
               x-on:submit="submitting = true"
               data-subtotal="{{ $subtotal }}" data-discount="{{ $combinedDiscount }}" data-freeship="{{ $freeShipping ? '1' : '0' }}"
               data-loyalty-tpp="{{ $loyalty['toman_per_point'] ?? 0 }}" data-loyalty-max="{{ $loyalty['points'] ?? 0 }}"

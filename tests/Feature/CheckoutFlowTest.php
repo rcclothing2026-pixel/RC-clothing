@@ -114,7 +114,7 @@ class CheckoutFlowTest extends TestCase
     {
         // Checkout page renders with a cart.
         $user = User::factory()->create();
-        $variant = Product::has('variants')->first()->variants()->first();
+        $variant = \App\Models\ProductVariant::where('stock_qty', '>', 0)->first();
         $this->actingAs($user);
         $this->post(route('cart.add'), ['variant_id' => $variant->id, 'quantity' => 1]);
         $this->get(route('checkout.index'))->assertOk()->assertSee('روش پرداخت');
