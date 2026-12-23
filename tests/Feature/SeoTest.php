@@ -126,11 +126,12 @@ class SeoTest extends TestCase
     public function test_unknown_listings_and_pages_past_the_end_are_404(): void
     {
         Category::create(['name' => 'off', 'slug' => 'off', 'is_active' => false]);
+        \App\Models\Collection::create(['name' => 'off', 'slug' => 'off', 'is_active' => false]);
 
         config(['campaigns.shelves.ended' => ['name' => 'x', 'from' => '2020-01-01', 'to' => '2020-01-02']]);
 
         // Existed once and may still be linked: go to the shop instead of an error page.
-        foreach (['category=off', 'shelf=ended'] as $query) {
+        foreach (['category=off', 'collection=off', 'shelf=ended'] as $query) {
             $this->get('/shop?'.$query)->assertRedirect(route('shop.index'));
         }
         foreach (['category=nope', 'collection=nope', 'shelf=nope', 'page=2', 'category=tee&page=9'] as $query) {
@@ -191,6 +192,22 @@ class SeoTest extends TestCase
         $this->assertArrayNotHasKey('shippingDetails', $this->jsonLd($this->page('/product/tee-one'))['Product']['offers']);
     }
 
+    public function test_a_product_sold_elsewhere_does_not_promise_our_delivery_or_returns(): void
+    {
+        ShippingMethod::query()->delete();
+        ShippingMethod::create(['name' => 'post', 'price' => 45_000, 'position' => 0, 'is_active' => true]);
+        Product::where('slug', 'tee-one')->update(['external_enabled' => true, 'external_url' => 'https://example.com/p', 'summary' => null, 'description' => null]);
+
+        $html = $this->page('/product/tee-one');
+        $offer = $this->jsonLd($html)['Product']['offers'];
+        $this->assertSame(5_000_000, $offer['price']);
+        foreach (['availability', 'hasMerchantReturnPolicy', 'shippingDetails'] as $key) {
+            $this->assertArrayNotHasKey($key, $offer);
+        }
+        preg_match('/<meta name="description" content="([^"]*)"/', $html, $m);
+        $this->assertStringNotContainsString('بازگشت', $m[1]);
+    }
+
     public function test_listing_structured_data_and_one_h1(): void
     {
         $html = $this->page('/shop?category=tee');
@@ -234,5 +251,19 @@ class SeoTest extends TestCase
             $this->assertStringContainsString($text, $full);
         }
         $this->assertStringNotContainsString('<p', $full);
+    }
+
+    public function test_titles_follow_the_language_and_every_page_has_a_share_image(): void
+    {
+        Page::updateOrCreate(['slug' => 'terms'], ['title' => 'Terms', 'blocks' => [], 'is_published' => true]);
+        $this->get('/')->assertOk();
+        Page::where('is_home', true)->update(['seo_title' => 'راکت کلاب، پدل']);
+
+        $title = fn (string $url) => preg_match('/<title>(.*?)<\/title>/s', $this->page($url), $m) ? html_entity_decode($m[1]) : '';
+        $this->assertSame('راکت کلاب، پدل', $title('/?lang=fa'));
+        $this->assertSame('قوانین و مقررات | Racket Club', $title('/page/terms?lang=fa'));
+        $this->assertStringContainsString('content="'.url('/img/brand/og-default.jpg').'"', $this->page('/shop?lang=fa'));
+        $this->assertDoesNotMatchRegularExpression('/\p{Arabic}/u', $title('/?lang=en'));
+        $this->assertDoesNotMatchRegularExpression('/\p{Arabic}/u', $title('/shop?lang=en'));
     }
 }

@@ -1,8 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $page->is_home && ! $page->seo_title
-    ? (($site['site.seo_title'] ?? null) ?: \App\Support\Seo::homeTitle())
-    : ($page->seo_title ?: $page->title).' | Racket Club')
+@section('title', \App\Support\Seo::pageTitle($page, $site))
 @php
     // An empty section would beat the layout default, so only set it when there is text.
     $__shopCat = ($activeCollection ?? null) ?: ($activeCategory ?? null);

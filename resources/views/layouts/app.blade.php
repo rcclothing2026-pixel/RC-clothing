@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-@php($__locale = app()->getLocale())
+@php $__locale = app()->getLocale(); @endphp
 <html lang="{{ $__locale }}" dir="{{ $__locale === 'fa' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="utf-8">
@@ -18,17 +18,20 @@
     <meta property="og:type" content="@yield('og_type', 'website')">
     <meta property="og:site_name" content="{{ $seoBrand }}">
     <meta property="og:title" content="@yield('title', 'Racket Club | The Art of Leisure')">
-    <meta property="og:description" content="@yield('meta_description', 'Racket Club — quiet-luxury leisurewear. Legends & Legacy.')">
+    <meta property="og:description" content="@yield('meta_description', ($site['site.seo_description'] ?? null) ?: ($__locale === 'fa' ? 'راکت کلاب؛ پوشاک و لوازم پدل و تنیس: تی‌شرت نخ پنبه، پولو جامپر، اورگریپ، کلاه، جوراب و حوله. تولید ایران، ارسال به سراسر کشور.' : 'Racket Club: padel and tennis apparel and accessories made in Iran: cotton tees, polo jumpers, overgrips, caps, socks and towels.'))">
     <meta property="og:url" content="{{ $seoCanonical }}">
     <meta property="og:locale" content="{{ $seoOgLocale }}">
     <meta name="twitter:card" content="summary_large_image">
-    @hasSection('og_image')
-        <meta property="og:image" content="@yield('og_image')">
-        <meta name="twitter:image" content="@yield('og_image')">
-    @elseif (trim((string) ($site['site.og_image'] ?? '')) !== '')
-        <meta property="og:image" content="{{ $site['site.og_image'] }}">
-        <meta name="twitter:image" content="{{ $site['site.og_image'] }}">
-    @endif
+    @php
+        // The view's own image, else the admin default, else the brand card. Always
+        // absolute: Telegram, WhatsApp and search engines reject relative URLs.
+        $ogRaw = trim((string) $__env->yieldContent('og_image'))
+            ?: trim((string) ($site['site.og_image'] ?? ''))
+            ?: '/img/brand/og-default.jpg';
+        $ogImage = \Illuminate\Support\Str::startsWith($ogRaw, ['http://', 'https://']) ? $ogRaw : url($ogRaw);
+    @endphp
+    <meta property="og:image" content="{{ $ogImage }}">
+    <meta name="twitter:image" content="{{ $ogImage }}">
     <script type="application/ld+json">{!! $orgJsonLd !!}</script>
     <script type="application/ld+json">{!! $siteJsonLd !!}</script>
     @if ($seoNoindex ?? false)<meta name="robots" content="noindex,follow">@endif

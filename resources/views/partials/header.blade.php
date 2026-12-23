@@ -52,7 +52,7 @@
                                             ? urldecode($mm[1])
                                             : (preg_match('~/(?:shop/(?:category/)?|page/cat-)([^/?#]+)~', $url, $mm) ? $mm[1] : null);
                                         $img = ($child->image ?: ($slug ? optional($navCategories->firstWhere('slug', $slug))->image_path : null)) ?: '';
-                                        return ['url' => $child->url, 'label' => $child->label, 'img' => $img];
+                                        return ['url' => $child->url, 'label' => $child->label, 'img' => \App\Support\ImageOptimizer::thumbUrl((string) $img)];
                                     }))
                                     @php($firstImg = optional($kids->firstWhere('img', '!=', ''))['img'] ?? '')
                                     @if ($firstImg !== '')

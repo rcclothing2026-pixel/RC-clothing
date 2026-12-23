@@ -72,6 +72,33 @@ class Seo
             : 'راکت کلاب | پوشاک و لوازم پدل و تنیس';
     }
 
+    /**
+     * Title of a page-builder page. Admin text wins; its known English titles are
+     * translated, and an English page never shows the Persian home or shop title.
+     */
+    public static function pageTitle(\App\Models\Page $page, array $site): string
+    {
+        $isEnglish = app()->getLocale() === 'en';
+        $isPersianText = fn (?string $s) => (bool) preg_match('/\p{Arabic}/u', (string) $s);
+
+        if ($page->is_home) {
+            $title = trim((string) ($page->seo_title ?: ($site['site.seo_title'] ?? '')));
+
+            if ($title === '' || ($isEnglish && $isPersianText($title))) {
+                return self::homeTitle();
+            }
+
+            return preg_match('/racket club|راکت کلاب/iu', $title) ? $title : $title.' | Racket Club';
+        }
+
+        $title = __($page->seo_title ?: $page->title);
+        if ($isEnglish && $page->slug === 'shop' && ! request()->hasAny(['category', 'collection', 'shelf']) && $isPersianText($title)) {
+            $title = 'Shop';
+        }
+
+        return $title.' | Racket Club';
+    }
+
     /** Default meta description of a page that has no admin-written one. */
     public static function description(string $page): ?string
     {
@@ -120,7 +147,10 @@ class Seo
         $method = ShippingMethod::where('is_active', true)->where('cost_on_delivery', false)
             ->where('price', '>', 0)->orderBy('position')->get()
             ->first(fn (ShippingMethod $m) => empty($m->zones));
-        if ($method) {
+        if ($product->isExternal()) {
+            // Sold on another shop: its stock, delivery and returns are not ours to state.
+            unset($offer['availability'], $offer['hasMerchantReturnPolicy']);
+        } elseif ($method) {
             $offer['shippingDetails'] = [
                 '@type' => 'OfferShippingDetails',
                 'shippingRate' => [

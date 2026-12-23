@@ -267,7 +267,8 @@ function initTransparentHeader() {
         const heroBottom = hero.getBoundingClientRect().bottom;
         // Header switches to solid when its bottom edge has crossed the
         // hero's bottom edge — i.e. it's about to overlap the next section.
-        if (heroTop <= header.offsetHeight + 8 && heroBottom > header.offsetHeight) {
+        // Counted without the pull-up, or switching would move the hero and undo itself in a loop.
+        if (heroTop <= header.offsetHeight + 8 && heroBottom + pulled > 2 * header.offsetHeight) {
             header.classList.add('header-over-hero');
         } else {
             header.classList.remove('header-over-hero');

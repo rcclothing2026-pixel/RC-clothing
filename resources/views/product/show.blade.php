@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', $product->name.' | Racket Club')
-@section('meta_description', $product->summary ?: \Illuminate\Support\Str::limit(strip_tags((string) $product->description), 155) ?: $product->name.' — Racket Club')
+@section('meta_description', $product->summary ?: \Illuminate\Support\Str::limit(strip_tags((string) $product->description), 155) ?: (app()->getLocale() === 'en' ? 'Buy '.$product->name.' from Racket Club.'.($product->isExternal() ? '' : ' Nationwide shipping and 7-day returns.') : 'خرید آنلاین '.$product->name.' از راکت کلاب'.($product->isExternal() ? '.' : '؛ ارسال به سراسر کشور و ۷ روز مهلت بازگشت.')))
 @section('og_type', 'product')
 @if ($product->primary_image_url)
     @section('og_image', url($product->primary_image_url))

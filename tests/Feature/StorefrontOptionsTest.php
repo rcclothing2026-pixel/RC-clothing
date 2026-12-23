@@ -51,11 +51,38 @@ class StorefrontOptionsTest extends TestCase
         $new->images()->create(['path' => '/img/new.jpg', 'position' => 0]);
 
         $html = view('blocks.category_tiles', ['data' => ['ref' => 'c-opt', 'columns_mobile' => '4', 'columns_desktop' => '7']])->render();
-        $this->assertStringContainsString('grid-cols-4', $html);
+        $this->assertStringContainsString('class="grid gap-3 md:gap-4 grid-cols-4 ', $html);
         $this->assertStringContainsString('lg:grid-cols-7', $html);
         $this->assertStringContainsString('/img/new.jpg', $html);
         $this->assertStringNotContainsString('/img/old.jpg', $html);
         $this->assertStringContainsString('data-marquee-next', view('blocks.category_tiles', ['data' => ['ref' => 'c-opt', 'layout' => 'marquee']])->render());
+    }
+
+    public function test_tile_photos_do_not_cost_a_query_per_category(): void
+    {
+        $count = function (): int {
+            \DB::flushQueryLog();
+            \DB::enableQueryLog();
+            \App\Support\Blocks\BlockData::withPhotos(Category::all())->each->tilePhoto();
+
+            return count(\DB::getQueryLog());
+        };
+        $this->product('one', 1)->images()->create(['path' => '/img/1.jpg', 'position' => 0]);
+        $before = $count();
+        foreach (['b', 'c', 'd'] as $slug) {
+            $this->category = Category::create(['name' => $slug, 'slug' => $slug, 'is_active' => true]);
+            $this->product('p-'.$slug, 1)->images()->create(['path' => "/img/$slug.jpg", 'position' => 0]);
+        }
+        $this->assertSame($before, $count());
+    }
+
+    public function test_an_unfinished_image_is_checked_again_soon(): void
+    {
+        \Storage::fake('public');
+        $this->assertNull(\App\Support\ImageOptimizer::srcsetFor('/storage/pages/late.jpg'));
+        \Storage::disk('public')->put('pages/late.jpg.600.webp', 'x');
+        $this->travel(6)->minutes();
+        $this->assertStringContainsString('600w', (string) \App\Support\ImageOptimizer::srcsetFor('/storage/pages/late.jpg'));
     }
 
     public function test_in_stock_filter_counts_a_bundle_by_its_children(): void

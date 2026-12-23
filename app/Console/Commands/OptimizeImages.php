@@ -41,7 +41,7 @@ class OptimizeImages extends Command
                 $bar->advance();
                 continue;
             }
-            if (! $force && $disk->exists($rel.'.webp')) {
+            if (! $force && $disk->exists($rel.'.webp') && $disk->size($rel.'.webp') > 0) {
                 $skip++;
                 $bar->advance();
                 continue;

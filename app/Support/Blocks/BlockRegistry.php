@@ -485,10 +485,10 @@ class BlockRegistry
                         ]],
                         // CTA appearance — underlined link or filled pill
                         ['key' => 'cta_style', 'label' => 'CTA Button Style', 'type' => 'select', 'options' => [
+                            'pill-accent'=> 'Brand Clay Button',
                             'underline' => 'Underlined Link (editorial)',
                             'pill-light' => 'Light Button (filled)',
                             'pill-dark'  => 'Dark Button (filled)',
-                            'pill-accent'=> 'Brand Clay Button',
                             'ghost'      => 'Ghost Button (no fill)',
                         ]],
                         // Padding inside the slide for the overlay text container

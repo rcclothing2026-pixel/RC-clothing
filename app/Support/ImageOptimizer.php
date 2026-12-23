@@ -46,7 +46,12 @@ class ImageOptimizer
             }
 
             // Full-size .webp sibling
-            imagewebp($src, $abs.'.webp', self::QUALITY);
+            if (! imagewebp($src, $abs.'.webp', self::QUALITY) || ! filesize($abs.'.webp')) {
+                @unlink($abs.'.webp');
+                Log::warning('[image-optimizer] empty webp', ['path' => $relativePath]);
+
+                return false;
+            }
 
             // Downscaled variants
             $srcW = imagesx($src);
@@ -100,7 +105,10 @@ class ImageOptimizer
      */
     private static function info(string $rel): array
     {
-        return Cache::memo()->remember(self::cacheKey($rel), now()->addDay(), function () use ($rel) {
+        // Incomplete answers are kept only briefly: the WebP files may still be on their way.
+        $ttl = fn (array $info) => $info['srcset'] && $info['dim'] ? 86400 : 300;
+
+        return Cache::memo()->remember(self::cacheKey($rel), $ttl, function () use ($rel) {
             $disk = Storage::disk('public');
             $parts = [];
             foreach (self::WIDTHS as $w) {
