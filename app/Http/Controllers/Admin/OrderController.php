@@ -7,6 +7,7 @@ use App\Models\DiscountRule;
 use App\Models\IntegrationEvent;
 use App\Models\Order;
 use App\Models\StockkeeepingLog;
+use App\Services\StockKeeping\OrderCancel;
 use App\Services\StockKeeping\StockKeepingReporter;
 use App\Services\Telegram\TelegramNotifier;
 use Illuminate\Contracts\View\View;
@@ -42,9 +43,25 @@ class OrderController extends Controller
             'ids.*' => ['integer'],
         ]);
 
-        Order::whereIn('id', $data['ids'])->update(['status' => $data['status']]);
+        // One by one: cancelling a paid order puts its stock back, here and at StoqS, exactly as on
+        // the order's own page.
+        $changed = 0;
+        foreach (Order::whereIn('id', $data['ids'])->get() as $order) {
+            $wasPaid = $order->isPaid();
+            if (! OrderCancel::claim($order, $data['status'])) {
+                continue;
+            }
+            $changed++;
+            if ($data['status'] === Order::STATUS_CANCELED && $wasPaid) {
+                try {
+                    OrderCancel::restock($order);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+        }
 
-        return back()->with('success', \App\Support\Money::toPersianDigits((string) count($data['ids'])).' سفارش به‌روزرسانی شد.');
+        return back()->with('success', \App\Support\Money::toPersianDigits((string) $changed).' سفارش به‌روزرسانی شد.');
     }
 
     public function show(Order $order): View
@@ -66,6 +83,9 @@ class OrderController extends Controller
     /** Re-attempt the StoqS sale report for one order, surfacing the real error. */
     public function resendStoqs(Order $order, StockKeepingReporter $reporter): RedirectResponse
     {
+        if ($order->status === Order::STATUS_CANCELED) {
+            return back()->with('error', 'این سفارش لغو شده است و به StoqS ارسال نمی‌شود.');
+        }
         if ($order->stockkeeping_sale_id) {
             return back()->with('success', 'این سفارش قبلاً در StoqS ثبت شده است (کد '.$order->stockkeeping_sale_id.').');
         }
@@ -118,7 +138,9 @@ class OrderController extends Controller
 
         $oldStatus = $order->status;
         $wasPaid = $order->isPaid();
-        $order->update(['status' => $data['status']]);
+        if (! OrderCancel::claim($order, $data['status'])) {
+            return back()->with('success', 'وضعیت سفارش به‌روزرسانی شد.');   // already so, or someone else just did it
+        }
 
         if ($data['status'] === Order::STATUS_SHIPPED) {
             try {
@@ -131,7 +153,7 @@ class OrderController extends Controller
         // Cancelling a previously-paid (and reported) order returns the stock,
         // locally and back to StoqS, reversing the recorded sale.
         if ($data['status'] === Order::STATUS_CANCELED && $wasPaid) {
-            $this->restockCancelled($order);
+            OrderCancel::restock($order);
         }
 
         if ($telegram->enabled() && $data['status'] !== $oldStatus) {
@@ -152,6 +174,20 @@ class OrderController extends Controller
 
     public function refund(Order $order, \App\Services\Payment\PaymentGatewayFactory $gateways, TelegramNotifier $telegram): RedirectResponse
     {
+        // One refund at a time: a second click must not ask the gateway to pay the customer again.
+        $lock = \Illuminate\Support\Facades\Cache::lock('order:refund:'.$order->id, 120);
+        if (! $lock->get()) {
+            return back()->with('error', 'بازپرداخت این سفارش در حال انجام است؛ چند لحظه بعد دوباره بررسی کنید.');
+        }
+        try {
+            return $this->refundOnce($order->refresh(), $gateways, $telegram);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function refundOnce(Order $order, \App\Services\Payment\PaymentGatewayFactory $gateways, TelegramNotifier $telegram): RedirectResponse
+    {
         if (! $order->isPaid()) {
             return back()->with('error', 'فقط سفارش پرداخت‌شده قابل بازپرداخت است.');
         }
@@ -165,10 +201,15 @@ class OrderController extends Controller
                 if ($gw instanceof \App\Services\Payment\SupportsRefund) {
                     try {
                         $ok = $gw->refund((string) $payment->authority, (int) $payment->amount);
-                        $gatewayMsg = $ok ? 'بازپرداخت در درگاه ثبت شد.' : 'درگاه بازپرداخت خودکار را نپذیرفت؛ دستی پیگیری کنید.';
                     } catch (\Throwable $e) {
                         report($e);
+                        $ok = false;
                     }
+                    // Refused: the customer still has not been paid back, so the order stays paid.
+                    if (! $ok) {
+                        return back()->with('error', 'بازپرداخت در درگاه ناموفق بود؛ سفارش «پرداخت‌شده» باقی ماند. دوباره تلاش کنید، یا پس از بازپرداخت دستی در پنل درگاه، وضعیت سفارش را «لغو شده» کنید.');
+                    }
+                    $gatewayMsg = 'بازپرداخت در درگاه ثبت شد.';
                 }
             }
         }
@@ -177,8 +218,9 @@ class OrderController extends Controller
             'status' => \App\Models\Payment::STATUS_REFUNDED,
             'meta' => array_merge((array) $payment->meta, ['refunded_at' => now()->toDateTimeString()]),
         ]);
-        $order->update(['status' => Order::STATUS_CANCELED]);
-        $this->restockCancelled($order); // return stock locally + StoqS
+        if (OrderCancel::claim($order, Order::STATUS_CANCELED)) {
+            OrderCancel::restock($order); // return stock locally + StoqS
+        }
 
         if ($telegram->enabled()) {
             try {
@@ -194,42 +236,5 @@ class OrderController extends Controller
         }
 
         return back()->with('success', 'سفارش بازپرداخت و لغو شد. '.$gatewayMsg);
-    }
-
-    private function restockCancelled(Order $order): void
-    {
-        $order->loadMissing('items.variant.product');
-        $skItems = [];
-        foreach ($order->items as $item) {
-            $qty = (int) $item->quantity;
-            if ($qty <= 0) {
-                continue;
-            }
-            // A kit puts its components back (a kit StoqS knows: its placeholder variant, StoqS expands it).
-            $plan = \App\Services\StockKeeping\StoqsKits::restock($item->variant, $qty,
-                $item->stockkeeping_variant_id ? (int) $item->stockkeeping_variant_id : null, $item->sku ? (string) $item->sku : null, (string) $order->number);
-            foreach ($plan['local'] as $id => $n) {
-                \App\Models\ProductVariant::where('id', $id)->increment('stock_qty', $n);
-            }
-            array_push($skItems, ...$plan['stoqs']);
-        }
-        if (\App\Services\StockKeeping\StoqsSites::supports('sale_returns')) {
-            \App\Services\StockKeeping\StoqsReturns::cancel($order);   // 5.2.138: StoqS restocks itself
-        } elseif ($skItems) {
-            $ref = 'CXL-'.$order->number;
-            try {
-                app(\App\Services\StockKeeping\StockKeepingClient::class)
-                    ->adjustStock($skItems, 'website_cancel', $ref);
-                StockkeeepingLog::record(
-                    StockkeeepingLog::TYPE_CANCEL_RESTOCK, 'out', $ref, $order->id, $skItems,
-                );
-            } catch (\Throwable $e) {
-                report($e);
-                StockkeeepingLog::record(
-                    StockkeeepingLog::TYPE_CANCEL_RESTOCK, 'out', $ref, $order->id, $skItems,
-                    'failed', null, $e->getMessage(),
-                );
-            }
-        }
     }
 }

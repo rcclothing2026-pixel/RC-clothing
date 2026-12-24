@@ -186,4 +186,71 @@ class SnappPayCallbackTest extends TestCase
 
         $this->assertSame(Order::STATUS_FAILED, $order->fresh()->status);
     }
+
+    /** The gateway answers «already verified» (a refusal) the second time, as SnappPay does. */
+    private function fakeOnePayment(): void
+    {
+        Http::fake([
+            self::BASE.'/api/online/v1/oauth/token' => Http::response(['access_token' => 'tok']),
+            self::BASE.'/api/online/payment/v1/verify' => Http::sequence()->push(['successful' => true])->whenEmpty(Http::response(['successful' => false])),
+            self::BASE.'/api/online/payment/v1/settle' => Http::response(['successful' => true, 'response' => ['transactionId' => 'TXN-1']]),
+            '*' => Http::response([], 200),
+        ]);
+    }
+
+    public function test_the_same_callback_twice_keeps_the_order_paid_and_reports_one_sale(): void
+    {
+        $this->fakeOnePayment();
+        $order = $this->pendingOrder('TOK-TWICE');
+        foreach ([1, 2] as $_) {
+            $this->get($this->callbackUrl(['paymentToken' => 'TOK-TWICE', 'state' => 'OK']))
+                ->assertRedirect(route('checkout.success', $order->number));
+        }
+
+        $this->assertSame(Order::STATUS_PAID, $order->fresh()->status);
+        $this->assertSame(1, \App\Models\IntegrationEvent::where('type', 'sale.created')->where('payload->order_number', $order->number)->count());
+    }
+
+    public function test_an_old_callback_does_not_bring_a_cancelled_paid_order_back(): void
+    {
+        $this->fakeOnePayment();
+        $order = $this->pendingOrder('TOK-OLD');
+        $this->get($this->callbackUrl(['paymentToken' => 'TOK-OLD', 'state' => 'OK']));
+        $order->fresh()->update(['status' => Order::STATUS_CANCELED]);
+        foreach ([Payment::STATUS_PAID, Payment::STATUS_REFUNDED] as $status) {
+            $order->payment->fresh()->update(['status' => $status]);
+            foreach (['OK', 'FAILED'] as $state) {
+                $this->get($this->callbackUrl(['paymentToken' => 'TOK-OLD', 'state' => $state]))
+                    ->assertRedirect(route('checkout.failed', $order->number));
+                $this->assertSame(Order::STATUS_CANCELED, $order->fresh()->status);
+                $this->assertSame($status, $order->payment->fresh()->status);
+            }
+        }
+    }
+
+    public function test_a_refund_the_gateway_refuses_leaves_the_order_paid(): void
+    {
+        $answers = [Http::response(['successful' => false]), Http::response([], 500), Http::response(['successful' => true])];
+        Http::fake([
+            self::BASE.'/api/online/v1/oauth/token' => Http::response(['access_token' => 'tok']),
+            self::BASE.'/api/online/payment/v1/verify' => Http::response(['successful' => true]),
+            self::BASE.'/api/online/payment/v1/settle' => Http::response(['successful' => true, 'response' => ['transactionId' => 'TXN-1']]),
+            self::BASE.'/api/online/payment/v1/revert' => function () use (&$answers) { return array_shift($answers); },
+            '*' => Http::response([], 200),
+        ]);
+        $order = $this->pendingOrder('TOK-REF');
+        $this->get($this->callbackUrl(['paymentToken' => 'TOK-REF', 'state' => 'OK']));
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+
+        foreach (['refused', 'the gateway is down'] as $_) {
+            $this->post(route('admin.orders.refund', $order))->assertSessionHas('error');
+            $this->assertSame(Order::STATUS_PAID, $order->fresh()->status);
+            $this->assertSame(Payment::STATUS_PAID, $order->payment->fresh()->status);
+        }
+        $this->post(route('admin.orders.refund', $order))->assertSessionHas('success');
+        $this->assertSame(Order::STATUS_CANCELED, $order->fresh()->status);
+        $this->assertSame(Payment::STATUS_REFUNDED, $order->payment->fresh()->status);
+        $this->post(route('admin.orders.refund', $order))->assertSessionHas('error');   // not a second time
+        $this->assertSame([], $answers);
+    }
 }

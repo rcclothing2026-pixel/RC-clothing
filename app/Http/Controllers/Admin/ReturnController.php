@@ -43,15 +43,19 @@ class ReturnController extends Controller
             'admin_note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $return->update([
-            'status' => $data['status'],
-            'admin_note' => $data['admin_note'] ?? null,
-            'resolved_at' => now(),
-        ]);
-
-        // On physical receipt, return the items to stock (locally + StoqS).
+        // Received = the goods are back in stock. That happens once, and is not taken back from here.
+        if ($return->status === ReturnRequest::STATUS_RECEIVED && $data['status'] !== ReturnRequest::STATUS_RECEIVED) {
+            return back()->with('error', 'کالای این مرجوعی دریافت و به موجودی برگشته است؛ وضعیت آن دیگر تغییر نمی‌کند.');
+        }
+        $note = ['admin_note' => $data['admin_note'] ?? null];
         if ($data['status'] === ReturnRequest::STATUS_RECEIVED) {
-            $this->restock($return, $stockKeeping);
+            if (\App\Services\StockKeeping\OrderCancel::claimReceived($return, $note + ['resolved_at' => now()])) {
+                $this->restock($return, $stockKeeping);
+            } else {
+                $return->update($note);
+            }
+        } else {
+            $return->update($note + ['status' => $data['status'], 'resolved_at' => now()]);
         }
 
         return redirect()->route('admin.returns.show', $return)->with('success', 'وضعیت مرجوعی به‌روزرسانی شد.');

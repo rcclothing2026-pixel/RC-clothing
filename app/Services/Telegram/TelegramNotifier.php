@@ -1015,10 +1015,9 @@ class TelegramNotifier
 
         if ($action === 'cancelok') {
             $wasPaid = $order->isPaid();
-            $order->update(['status' => Order::STATUS_CANCELED]);
-            if ($wasPaid) {
+            if (\App\Services\StockKeeping\OrderCancel::claim($order, Order::STATUS_CANCELED) && $wasPaid) {
                 try {
-                    $this->restockCancelled($order);
+                    \App\Services\StockKeeping\OrderCancel::restock($order);
                 } catch (Throwable $e) {
                     report($e);
                 }
@@ -1081,7 +1080,11 @@ class TelegramNotifier
         }
 
         $wasPaid = $order->isPaid();
-        $order->update(['status' => $status]);
+        if (! \App\Services\StockKeeping\OrderCancel::claim($order, $status)) {
+            $this->api('answerCallbackQuery', ['callback_query_id' => $cb['id'], 'text' => 'وضعیت سفارش قبلاً همین شده است.']);
+
+            return;
+        }
 
         // Fire the customer "shipped" SMS, same as the admin page does.
         if ($status === Order::STATUS_SHIPPED) {
@@ -1095,7 +1098,7 @@ class TelegramNotifier
         // Cancelling a paid order returns stock locally + to StoqS.
         if ($status === Order::STATUS_CANCELED && $wasPaid) {
             try {
-                $this->restockCancelled($order);
+                \App\Services\StockKeeping\OrderCancel::restock($order);
             } catch (Throwable $e) {
                 report($e);
             }
@@ -1453,43 +1456,5 @@ class TelegramNotifier
             return;
         }
         $this->notifyAdmins($this->orderSummary($order, '❌ <b>سفارش لغو شد</b>'), null); // no buttons — terminal state
-    }
-
-    /** Return stock for a canceled paid order (mirrors Admin/OrderController). */
-    private function restockCancelled(Order $order): void
-    {
-        $order->loadMissing('items.variant.product');
-        $skItems = [];
-        foreach ($order->items as $item) {
-            $qty = (int) $item->quantity;
-            if ($qty <= 0) {
-                continue;
-            }
-            // A kit puts its components back (a kit StoqS knows: its placeholder variant, StoqS expands it).
-            $plan = \App\Services\StockKeeping\StoqsKits::restock($item->variant, $qty,
-                $item->stockkeeping_variant_id ? (int) $item->stockkeeping_variant_id : null, $item->sku ? (string) $item->sku : null, (string) $order->number);
-            foreach ($plan['local'] as $id => $n) {
-                \App\Models\ProductVariant::where('id', $id)->increment('stock_qty', $n);
-            }
-            array_push($skItems, ...$plan['stoqs']);
-        }
-        if (\App\Services\StockKeeping\StoqsSites::supports('sale_returns')) {
-            \App\Services\StockKeeping\StoqsReturns::cancel($order);   // 5.2.138: StoqS restocks itself
-        } elseif ($skItems) {
-            $ref = 'CXL-'.$order->number;
-            try {
-                app(\App\Services\StockKeeping\StockKeepingClient::class)
-                    ->adjustStock($skItems, 'website_cancel', $ref);
-                StockkeeepingLog::record(
-                    StockkeeepingLog::TYPE_CANCEL_RESTOCK, 'out', $ref, $order->id, $skItems,
-                );
-            } catch (Throwable $e) {
-                report($e);
-                StockkeeepingLog::record(
-                    StockkeeepingLog::TYPE_CANCEL_RESTOCK, 'out', $ref, $order->id, $skItems,
-                    'failed', null, $e->getMessage(),
-                );
-            }
-        }
     }
 }

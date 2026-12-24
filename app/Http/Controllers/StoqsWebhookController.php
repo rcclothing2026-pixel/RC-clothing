@@ -8,12 +8,14 @@ use App\Models\ProductVariant;
 use App\Models\StockkeeepingLog;
 use App\Services\StockKeeping\CatalogImporter;
 use App\Services\StockKeeping\StockKeepingClient;
+use App\Services\StockKeeping\StoqsContent;
 use App\Services\StockKeeping\StoqsPromoSource;
 use App\Services\StockKeeping\StoqsPromotions;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -112,9 +114,12 @@ class StoqsWebhookController extends Controller
                 }
             } elseif ($event === 'product.unpublished') {
                 if (! empty($data['product_id'])) {
-                    Product::where('stockkeeping_id', (string) $data['product_id'])
-                        ->update(['is_active' => false]);
+                    foreach (StoqsContent::holding((int) $data['product_id']) as $p) {
+                        StoqsContent::withdraw($p, (int) $data['product_id']);
+                    }
                 }
+            } elseif ($event === 'price.changed') {
+                $this->applyPriceChanged($data);
             } elseif ($event === 'product.content_changed') {
                 $this->applyContentChanged($data);
             } elseif ($event === 'product.linked') {
@@ -194,6 +199,37 @@ class StoqsWebhookController extends Controller
         }
 
         return true;
+    }
+
+    /**
+     * price.changed: data = {count, products[]} (up to 50 in one delivery). Only products already
+     * here change; without this a new price waited for the hourly import.
+     */
+    private function applyPriceChanged(array $data): void
+    {
+        $items = isset($data['products']) && is_array($data['products']) ? $data['products'] : [$data];
+        $importer = app(CatalogImporter::class);
+        $names = [];
+        foreach ($items as $item) {
+            if (! is_array($item) || (! empty($item['product_id']) && ! $this->inOrder('p:'.$item['product_id']))) {
+                continue;
+            }
+            try {
+                if ($product = $importer->applyPriceChange($item)) {
+                    $names[] = $product->name;
+                }
+            } catch (\Throwable $e) {
+                Log::warning('[stoqs-webhook] price.changed item failed', ['product_id' => $item['product_id'] ?? null, 'error' => $e->getMessage()]);
+            }
+        }
+        if ($names !== []) {
+            StockkeeepingLog::record(
+                StockkeeepingLog::TYPE_WEBHOOK_PRODUCT, 'in', 'price.changed',
+                null, ['products' => count($names), 'names' => array_slice($names, 0, 20)],
+                source: StockkeeepingLog::SOURCE_AUTO,
+                summary: 'قیمت — '.count($names).' محصول',
+            );
+        }
     }
 
     /**
@@ -343,23 +379,33 @@ class StoqsWebhookController extends Controller
 
     private function applyStockChanged(array $data): void
     {
-        $barcode = (string) ($data['barcode'] ?? '');
-        if ($barcode === '') {
-            return;
+        // The locations this site mirrors: the ones chosen here, else the ones the key may see.
+        $mine = array_values((array) config('stockkeeping.locations', []))
+            ?: array_map('strval', array_keys((array) Cache::get('stockkeeping:locations', [])));
+        $from = ! empty($data['location_type']) ? $data['location_type'].':'.(int) ($data['location_id'] ?? 0)
+            : (! empty($data['warehouse_id']) ? 'warehouse:'.(int) $data['warehouse_id'] : '');
+        if ($mine && $from !== '' && ! in_array($from, $mine, true)) {
+            return; // a warehouse or shop this site does not sell from
         }
 
-        $variant = ProductVariant::where('sku', $barcode)->first();
+        // Found by barcode; a return's message carries only StoqS's own variant id.
+        $barcode = (string) ($data['barcode'] ?? '');
+        $variant = $barcode !== '' ? ProductVariant::where('sku', $barcode)->first()
+            : (! empty($data['variant_id']) ? ProductVariant::where('stockkeeping_variant_id', (int) $data['variant_id'])->first() : null);
         if (! $variant || $variant->product?->stoqs_sync_mode === 'ignore') {
             return; // not a product we publish (or set to «نادیده») — ignore
         }
+        $barcode = (string) $variant->sku;
 
         // Map the StoqS variant id if we don't have it yet.
         if (empty($variant->stockkeeping_variant_id) && ! empty($data['variant_id'])) {
             $variant->stockkeeping_variant_id = (int) $data['variant_id'];
         }
 
-        $single = count((array) config('stockkeeping.locations', [])) <= 1;
+        // One location's count is this site's count only when the site mirrors just that one. With
+        // the locations unknown the change is applied, and the count only when that is all we got.
         $hasNew = array_key_exists('new_stock', $data) && $data['new_stock'] !== null;
+        $single = count($mine) === 1 || (! $mine && ! isset($data['delta']));
         $reason = (string) ($data['reason'] ?? '');
 
         if ($single && $hasNew && ! $this->inOrder('s:'.$barcode)) {

@@ -66,6 +66,45 @@ class StoqsContent
         return array_values(array_unique(array_filter(array_merge([(int) $p->stockkeeping_id], $ids))));
     }
 
+    /** The shop products that carry a StoqS product, as their primary or as a colour merged into them. */
+    public static function holding(int $pid): \Illuminate\Support\Collection
+    {
+        return Product::where('stockkeeping_id', (string) $pid)->orWhere('stoqs_meta', 'like', '%"'.$pid.'":%')->get()
+            ->filter(fn (Product $p) => in_array($pid, self::pids($p), true))->values();
+    }
+
+    /** StoqS variant ids of the other StoqS products (colours) merged into this shop product. */
+    public static function siblingVariants(Product $p, int $pid): array
+    {
+        $rows = (array) ($p->stoqs_meta['p'] ?? []);
+        unset($rows[$pid]);
+
+        return array_values(array_unique(array_merge([], ...array_map(fn ($r) => array_map('intval', (array) ($r['v'] ?? [])), array_values($rows)))));
+    }
+
+    /** Does another StoqS product merged into this one still have a size on sale here? */
+    public static function othersActive(Product $p, int $pid): bool
+    {
+        $others = $p->exists ? self::siblingVariants($p, $pid) : [];
+
+        return $others !== [] && $p->variants()->where('is_active', true)->whereIn('stockkeeping_variant_id', $others)->exists();
+    }
+
+    /**
+     * One StoqS product left the site (unpublished or archived). Where other colours merged into
+     * the same shop product are still on sale only its own sizes are hidden, else the product.
+     */
+    public static function withdraw(Product $p, int $pid): void
+    {
+        if (! self::othersActive($p, $pid)) {
+            Product::whereKey($p->id)->update(['is_active' => false]);
+        }
+        if (count(self::pids($p)) > 1) {
+            $own = array_diff(array_map('intval', (array) ($p->stoqs_meta['p'][$pid]['v'] ?? [])), self::siblingVariants($p, $pid));
+            $p->variants()->whereIn('stockkeeping_variant_id', $own)->where('is_active', true)->update(['is_active' => false]);
+        }
+    }
+
     /** The list price: the struck price when the product shows a discount. */
     public static function basePrice(Product $p): int
     {

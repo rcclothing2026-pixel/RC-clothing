@@ -12,6 +12,8 @@ class IntegrationEvent extends Model
     public const TYPE_SALE_CREATED = 'sale.created';
     public const TYPE_INCOME_RECORDED = 'income.recorded';
     public const TYPE_CUSTOMER_UPSERTED = 'customer.upserted';
+    /** A cancelled order or a received return, undone at StoqS (StoqsReturns). */
+    public const TYPE_SALE_RETURNED = 'sale.returned';
 
     protected $fillable = [
         'type', 'payload', 'status', 'attempts', 'last_error',

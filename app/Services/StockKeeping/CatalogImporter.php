@@ -75,7 +75,11 @@ class CatalogImporter
         if ($content) {
             StoqsContent::pullText($product, $data, $primary, $pending);
         }
-        $product->is_active = (bool) ($data['active'] ?? true);
+        // An archived colour of a merged product takes only its own sizes away (withdraw() below).
+        $archived = ! ($data['active'] ?? true) && StoqsContent::othersActive($product, (int) $skId);
+        if (! $archived) {
+            $product->is_active = (bool) ($data['active'] ?? true);
+        }
         $product->stock_synced_at = now();
         if ($bundle !== null) {
             $product->is_bundle = true;
@@ -125,6 +129,44 @@ class CatalogImporter
         if ($content && ! in_array('images', $pending, true)) {
             StoqsContent::pullImages($product, $data, $primary);
         }
+        if ($archived) {
+            StoqsContent::withdraw($product, (int) $skId);
+        }
+
+        return $product;
+    }
+
+    /**
+     * price.changed webhook: the StoqS list price of a product this shop already has, by the same
+     * rules as the hourly import (outlet on top, or StoqS's own windows while it runs the
+     * promotions). Never creates a product. Null when nothing here takes the price.
+     *
+     * @param  array<string, mixed>  $data  one product payload
+     */
+    public function applyPriceChange(array $data): ?Product
+    {
+        $price = (int) round((float) ($data['base_price'] ?? $data['price'] ?? 0));
+        if ($price <= 0) {
+            return null;
+        }
+        $skId = (string) ($data['product_id'] ?? '');
+        $product = $skId !== '' ? (Product::where('stockkeeping_id', $skId)->first() ?? StoqsContent::holding((int) $skId)->first()) : null;
+        if (! $product) {
+            $skus = collect($data['variants'] ?? [])->map(fn ($v) => (string) ($v['barcode'] ?? $v['sku'] ?? ''))->filter()->values()->all();
+            $product = $skus ? ProductVariant::whereIn('sku', $skus)->first()?->product : null;
+        }
+        if (! $product || StoqsContent::mode($product) !== 'auto' || in_array('price', StoqsContent::pending($product), true)) {
+            return null;
+        }
+
+        $product->price = $price;
+        if (StoqsPromotions::managed()) {
+            $product->compare_at_price = null;
+        }
+        \App\Support\Outlet::apply($product, $price);
+        $product->save();
+        $this->applyVariantPrices($product, $data);
+        $this->applyWindows($product);
 
         return $product;
     }

@@ -11,8 +11,8 @@ use App\Models\ReturnRequest;
 use App\Models\Setting;
 use App\Models\StockkeeepingLog;
 use App\Models\User;
+use App\Services\StockKeeping\OrderCancel;
 use App\Services\StockKeeping\StoqsSites;
-use App\Services\Telegram\TelegramNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -139,9 +139,7 @@ class StoqsSaleReturnsTest extends TestCase
         $this->features(true);
         $this->ok();
         $o = $this->order($this->a, 1);
-        $m = new \ReflectionMethod(TelegramNotifier::class, 'restockCancelled');
-        $m->setAccessible(true);
-        $m->invoke(app(TelegramNotifier::class), $o);
+        OrderCancel::restock($o);   // what the Telegram cancel button calls
 
         $this->assertSame([['sale_ref' => 'T-100', 'return_id' => 'CANCEL-T-100', 'kind' => 'full', 'reason' => 'cancel']], $this->sent('sales/returns'));
         $this->assertSame([], $this->sent('stock-adjust'));

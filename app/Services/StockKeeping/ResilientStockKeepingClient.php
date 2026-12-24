@@ -139,7 +139,10 @@ class ResilientStockKeepingClient implements StockKeepingClient
             $this->recordSuccess();
             return $result;
         } catch (Throwable $e) {
-            $this->recordFailure($e);
+            // A refusal (4xx) is an answer: StoqS is up. Counting it would cut every other order
+            // off because of one StoqS does not accept.
+            $answered = $e instanceof \Illuminate\Http\Client\RequestException && $e->response->clientError();
+            $answered ? $this->recordSuccess() : $this->recordFailure($e);
             throw $e;
         }
     }

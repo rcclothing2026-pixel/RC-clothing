@@ -347,8 +347,22 @@ class StockKeepingReporter
      */
     public function deliver(IntegrationEvent $event): bool
     {
+        // A sale whose order was cancelled while it waited is not sent: it would take the stock out
+        // of StoqS for an order nobody is getting.
+        $saleOrder = $event->type === IntegrationEvent::TYPE_SALE_CREATED && ! empty($event->payload['order_number'])
+            ? Order::where('number', $event->payload['order_number'])->first() : null;
+        if ($saleOrder?->status === Order::STATUS_CANCELED) {
+            StoqsReturns::cancel($saleOrder);
+            if ($event->refresh()->status !== 'dismissed') {
+                $event->update(['status' => 'dismissed', 'processed_at' => now()]);
+            }
+
+            return true;
+        }
+
         try {
             $remoteId = match ($event->type) {
+                IntegrationEvent::TYPE_SALE_RETURNED => StoqsReturns::deliver($event),
                 IntegrationEvent::TYPE_SALE_CREATED => $this->client->reportSale($event->payload),
                 IntegrationEvent::TYPE_INCOME_RECORDED => $this->client->reportIncome($event->payload),
                 IntegrationEvent::TYPE_CUSTOMER_UPSERTED => $this->client->upsertCustomer($event->payload),
@@ -356,7 +370,7 @@ class StockKeepingReporter
                 StoqsCodes::TYPE => StoqsCodes::deliver($event),
                 default => null,
             };
-            if ($remoteId === '' && in_array($event->type, [StoqsContent::TYPE, StoqsCodes::TYPE], true)) {
+            if ($remoteId === '' && in_array($event->type, [StoqsContent::TYPE, StoqsCodes::TYPE, IntegrationEvent::TYPE_SALE_RETURNED], true)) {
                 $event->update(['status' => 'dismissed', 'processed_at' => now(), 'last_error' => null]);
 
                 return true;
@@ -388,6 +402,10 @@ class StockKeepingReporter
                         'ok',
                         $remoteId,
                     );
+                    // Cancelled during the very seconds this was being sent: undo it.
+                    if ($order->fresh()?->status === Order::STATUS_CANCELED) {
+                        StoqsReturns::cancel($order);
+                    }
                 }
             }
 
@@ -397,13 +415,23 @@ class StockKeepingReporter
             $blocked = $e instanceof StoqsApiError && $e->missingScope();
             // A content row that cannot go out stops retrying and stops holding imports.
             $dead = $event->type === StoqsContent::TYPE && ($blocked || StoqsContent::exhausted($event, $attempts));
+            // StoqS answered «no» (not a lost connection): the same request gets the same answer, so
+            // after a few tries it is asked once a day instead of every half hour, and the managers
+            // are told. A return it refuses for good stops («dead»), still listed on the StoqS screen.
+            $refused = self::refused($e);
+            $dead = $dead || $e instanceof StoqsRefused;
             $event->update([
                 'status' => $dead ? 'dead' : ($blocked ? 'blocked' : 'failed'),
                 'attempts' => $attempts,
                 'last_error' => mb_substr($e->getMessage(), 0, 2000),
                 // Exponential backoff, capped at ~30 min.
-                'available_at' => now()->addSeconds(min(1800, 30 * (2 ** $attempts))),
+                'available_at' => $refused && $attempts >= self::REFUSALS_BEFORE_DAILY
+                    ? now()->addDay() : now()->addSeconds(min(1800, 30 * (2 ** min($attempts, 10)))),
             ]);
+            if ($refused && in_array($event->type, [IntegrationEvent::TYPE_SALE_CREATED, IntegrationEvent::TYPE_SALE_RETURNED], true)
+                && ($e instanceof StoqsRefused || $attempts === self::REFUSALS_BEFORE_ALERT)) {
+                $this->alertRefused($event, $e);
+            }
             if (! $blocked) {
                 Log::warning('[stock-keeping] event delivery failed', [
                     'event_id' => $event->id, 'type' => $event->type, 'error' => $e->getMessage(),
@@ -411,6 +439,37 @@ class StockKeepingReporter
             }
 
             return false;
+        }
+    }
+
+    private const REFUSALS_BEFORE_ALERT = 3;
+
+    private const REFUSALS_BEFORE_DAILY = 10;
+
+    /** StoqS answered and said no (4xx), as opposed to not answering. 408/425/429 mean «later». */
+    private static function refused(Throwable $e): bool
+    {
+        if ($e instanceof StoqsRefused) {
+            return true;
+        }
+        $status = $e instanceof \Illuminate\Http\Client\RequestException ? $e->response->status()
+            : ($e instanceof StoqsApiError ? $e->status : 0);
+
+        return $status >= 400 && $status < 500 && ! in_array($status, [401, 408, 425, 429], true);
+    }
+
+    /** Tell the managers once that StoqS does not take this order or return. Never breaks a delivery. */
+    private function alertRefused(IntegrationEvent $event, Throwable $e): void
+    {
+        try {
+            $number = e((string) ($event->payload['order_number'] ?? ''));
+            $what = $event->type === IntegrationEvent::TYPE_SALE_RETURNED ? 'لغو یا مرجوعی سفارش' : 'فروش سفارش';
+            app(\App\Services\Telegram\TelegramNotifier::class)->notifyAdmins(
+                "<b>StoqS {$what} {$number} را نپذیرفت</b>\n".e(mb_substr($e->getMessage(), 0, 300))
+                ."\n\nموجودی این سفارش را در StoqS بررسی کنید."
+            );
+        } catch (Throwable $t) {
+            report($t);
         }
     }
 }

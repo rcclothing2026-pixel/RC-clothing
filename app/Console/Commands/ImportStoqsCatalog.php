@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\StockkeeepingLog;
 use App\Services\StockKeeping\CatalogImporter;
 use App\Services\StockKeeping\StockKeepingClient;
+use App\Services\StockKeeping\StoqsContent;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -86,7 +87,7 @@ class ImportStoqsCatalog extends Command
             // and never get is_active=false on the site.
             if ($inStockOnly && ! $this->rowHasStock($row, $stockMap)) {
                 $skId = (int) ($row['product_id'] ?? 0);
-                if (! $skId || ! Product::where('stockkeeping_id', $skId)->exists()) {
+                if (! $skId || StoqsContent::holding($skId)->isEmpty()) {   // a merged colour is known too
                     $skipped++;
                     continue;
                 }

@@ -206,6 +206,7 @@
                             @php($ord = $ev->payload['order_number'] ?? null)
                             @php($typeLabel = match ($ev->type) {
                                 \App\Models\IntegrationEvent::TYPE_SALE_CREATED => 'فروش',
+                                \App\Models\IntegrationEvent::TYPE_SALE_RETURNED => 'لغو یا مرجوعی',
                                 \App\Models\IntegrationEvent::TYPE_INCOME_RECORDED => 'درآمد',
                                 \App\Models\IntegrationEvent::TYPE_CUSTOMER_UPSERTED => 'مشتری',
                                 \App\Services\StockKeeping\StoqsContent::TYPE => 'محتوای محصول',
