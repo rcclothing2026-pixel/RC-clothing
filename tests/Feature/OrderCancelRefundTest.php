@@ -67,7 +67,8 @@ class OrderCancelRefundTest extends TestCase
                 return $a instanceof \Closure ? $a() : $a;
             },
             'https://snap.test/*' => Http::response(['access_token' => 't']),
-            '*' => Http::response(['ok' => true], 201),
+            // Racket Club asks StoqS for its features now and then on a page view.
+            '*' => Http::response(['ok' => true, 'features' => ['sale_returns']], 201),
         ]);
 
         return $asked;
@@ -157,13 +158,66 @@ class OrderCancelRefundTest extends TestCase
     public function test_an_order_cancelled_first_can_still_be_refunded_and_its_stock_returns_once(): void
     {
         $o = $this->order();
-        $this->gateway([Http::response(['successful' => true])]);
+        $asked = $this->gateway([Http::response(['successful' => true])]);
         $this->setStatus($o, 'canceled')->assertSessionHas('success');
-        $this->get(route('admin.orders.show', $o))->assertOk()->assertSee('مبلغ آن هنوز بازگردانده نشده است');
-        $this->refund($o)->assertSessionHas('success');
+        $this->get(route('admin.orders.show', $o))->assertOk()->assertSee('برگشت مبلغ آن اینجا ثبت نشده است')->assertDontSee('بازپرداخت و لغو</button>', false);
+        $this->refund($o)->assertSessionHas('error');   // staff may have given it back in the panel: look first
+        $this->assertCount(0, $asked);
+        $this->refund($o, ['checked' => 'not_returned'])->assertSessionHas('success');
 
+        $this->assertCount(1, $asked);
         $this->assertSame(['canceled', 'refunded', 11], $this->state($o));
         $this->assertSame(1, $this->returnsSent());
+    }
+
+    public function test_a_refund_made_by_hand_after_a_refusal_is_recorded_not_paid_again(): void
+    {
+        $o = $this->order();
+        $asked = $this->gateway([Http::response(['successful' => false]), Http::response(['successful' => true])]);
+        $this->refund($o)->assertSessionHas('error');
+        $this->setStatus($o, 'canceled')->assertSessionHas('success');
+        $this->refund($o, ['checked' => 'returned'])->assertSessionHas('success');
+        $this->refund($o, ['checked' => 'not_returned'])->assertSessionHas('error');
+
+        $this->assertCount(1, $asked);
+        $this->assertSame(['canceled', 'refunded', 11], $this->state($o));
+    }
+
+    public function test_a_gateway_without_refunds_is_never_reported_as_done(): void
+    {
+        $o = $this->order();
+        $asked = $this->gateway([]);
+        $o->payment->update(['gateway' => 'zarinpal']);
+        PaymentMethod::updateOrCreate(['key' => 'zarinpal'], ['label' => 'z', 'is_active' => true, 'config' => ['merchant_id' => 'm']]);
+        $this->setStatus($o, 'canceled');
+        $this->refund($o, ['checked' => 'not_returned'])->assertSessionHas('error');
+        $this->assertSame(['canceled', 'paid', 11], $this->state($o));
+        $this->refund($o, ['checked' => 'returned'])->assertSessionHas('success');
+        $this->assertSame(['canceled', 'refunded', 11], $this->state($o));
+        $this->assertCount(0, $asked);
+    }
+
+    public function test_an_order_with_money_in_does_not_go_back_to_unpaid(): void
+    {
+        $o = $this->order();
+        $this->gateway([]);
+        foreach (['pending', 'failed'] as $to) {
+            $this->setStatus($o, $to)->assertSessionHas('error');
+        }
+        $this->setStatus($o, 'canceled')->assertSessionHas('success');
+        $this->assertSame(['canceled', 'paid', 11], $this->state($o));
+        $this->assertSame(1, $this->returnsSent());
+    }
+
+    public function test_an_order_only_marked_paid_by_hand_adds_no_stock_when_cancelled(): void
+    {
+        $o = $this->order();
+        $this->gateway([]);
+        $o->update(['paid_at' => null, 'status' => 'pending']);
+        foreach (['paid', 'pending', 'paid', 'canceled', 'paid', 'canceled'] as $to) {
+            $this->setStatus($o, $to)->assertSessionHas('success');
+        }
+        $this->assertSame(10, $this->state($o)[2], 'nothing was taken, so nothing comes back');
     }
 
     public function test_a_cancelled_paid_order_stays_cancelled(): void

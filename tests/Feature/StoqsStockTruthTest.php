@@ -334,4 +334,30 @@ class StoqsStockTruthTest extends TestCase
         }
         $this->assertSame(1, $told);
     }
+
+    public function test_a_colour_missing_from_the_full_import_does_not_return_with_another(): void
+    {
+        config(['stockkeeping.import_in_stock_only' => false]);
+        $feed = [$this->colour(21, [211]), ['name' => 'شلوار'] + $this->colour(30, [301])];
+        $client = $this->mock(\App\Services\StockKeeping\StockKeepingClient::class)->shouldIgnoreMissing([]);
+        $client->shouldReceive('catalog')->andReturnUsing(function () use (&$feed) {
+            return $feed;
+        });
+        $this->artisan('stockkeeping:catalog', ['--full' => true]);
+        $this->assertSame(['B211', 'B301'], $this->live());
+
+        $feed = [['name' => 'شلوار'] + $this->colour(30, [301])];   // the shirt is gone
+        $this->artisan('stockkeeping:catalog', ['--full' => true]);
+        $shirt = Product::where('stockkeeping_id', '21')->first();
+        $this->assertFalse((bool) $shirt->is_active);
+
+        app(CatalogImporter::class)->importProduct($this->colour(22, [221]));   // another colour of it
+        $this->assertTrue((bool) $shirt->fresh()->is_active);
+        $this->assertSame(['B221', 'B301'], $this->live());
+
+        $feed[] = $this->colour(21, [211]);
+        $feed[] = $this->colour(22, [221]);
+        $this->artisan('stockkeeping:catalog', ['--full' => true]);
+        $this->assertSame(['B211', 'B221', 'B301'], $this->live(), 'back in the feed');
+    }
 }

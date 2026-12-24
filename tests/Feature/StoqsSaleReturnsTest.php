@@ -67,7 +67,7 @@ class StoqsSaleReturnsTest extends TestCase
 
     private function order(Product $p, int $qty, string $number = 'T-100', string $status = 'paid'): Order
     {
-        $o = Order::create(['number' => $number, 'status' => $status, 'subtotal' => 1, 'shipping_cost' => 0, 'discount' => 0, 'total' => 1, 'customer_name' => 'x', 'customer_phone' => '09120000000']);
+        $o = Order::create(['number' => $number, 'status' => $status, 'subtotal' => 1, 'shipping_cost' => 0, 'discount' => 0, 'total' => 1, 'customer_name' => 'x', 'customer_phone' => '09120000000', 'paid_at' => $status === 'paid' ? now() : null]);
         $v = $p->variants()->first();
         OrderItem::create(['order_id' => $o->id, 'product_id' => $p->id, 'product_variant_id' => $v->id, 'name' => 'x', 'size' => 'M', 'sku' => $v->sku,
             'stockkeeping_variant_id' => $v->stockkeeping_variant_id, 'unit_price' => 1, 'quantity' => $qty, 'line_total' => $qty]);

@@ -158,6 +158,10 @@ class ImportStoqsCatalog extends Command
                 ->whereNotIn('id', array_keys($importedIds))
                 ->get();
             foreach ($missing as $p) {
+                // Each StoqS product in it, so its sizes do not come back with another colour.
+                foreach (\App\Services\StockKeeping\StoqsContent::pids($p) as $gone) {
+                    \App\Services\StockKeeping\StoqsContent::withdraw($p, $gone);
+                }
                 $p->is_active = false;
                 $p->save();
                 $this->line("  ✗ غیرفعال شد (در StoqS نیست): {$p->name} (#{$p->stockkeeping_id})");

@@ -448,98 +448,109 @@ class CheckoutController extends Controller
         // One callback at a time per payment: a refresh or a second hit waits on the row
         // lock, then sees the order paid, so the order is never finalized twice (coupons,
         // gift card and stock counted twice). Verify runs under the lock for that reason.
-        $alert = null;
-        [$order, $outcome] = DB::transaction(function () use ($gateway, $method, $request, $identifier, $seen, &$alert) {
-            $payment = Payment::where('gateway', $method->key)->where('authority', $identifier)->lockForUpdate()->first();
-            $order = Order::whereKey($payment->order_id)->lockForUpdate()->first();
+        $alert = $taken = null;
+        try {
+            [$order, $outcome] = DB::transaction(function () use ($gateway, $method, $request, $identifier, $seen, &$alert, &$taken) {
+                $payment = Payment::where('gateway', $method->key)->where('authority', $identifier)->lockForUpdate()->first();
+                $order = Order::whereKey($payment->order_id)->lockForUpdate()->first();
 
-            if ($order->isPaid()) {
-                return [$order, 'already'];
-            }
-            $unknownBefore = (bool) ($payment->meta['verify_unknown'] ?? false);
-            // Only an open order is finalized: never one staff canceled or refunded.
-            if (! in_array($order->status, [Order::STATUS_PENDING, Order::STATUS_FAILED], true)
-                || in_array($payment->status, [Payment::STATUS_PAID, Payment::STATUS_REFUNDED], true)) {
-                if ($unknownBefore && $payment->status !== Payment::STATUS_REFUNDED && ! ($payment->meta['closed_alerted'] ?? false)) {
-                    // Closed while its verify was unclear: the money may have settled. Once only.
-                    $payment->update(['meta' => array_merge((array) $payment->meta, ['closed_alerted' => true])]);
-                    $alert = '⚠️ <b>پرداخت نامشخص روی سفارش بسته</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
-                        ."\nمشتری دوباره پرداخت را بررسی کرد؛ اگر پول واریز شده، بازگردانید.";
+                if ($order->isPaid()) {
+                    return [$order, 'already'];
+                }
+                $unknownBefore = (bool) ($payment->meta['verify_unknown'] ?? false);
+                // Only an open order is finalized: never one staff canceled or refunded.
+                if (! in_array($order->status, [Order::STATUS_PENDING, Order::STATUS_FAILED], true)
+                    || in_array($payment->status, [Payment::STATUS_PAID, Payment::STATUS_REFUNDED], true)) {
+                    if ($unknownBefore && $payment->status !== Payment::STATUS_REFUNDED && ! ($payment->meta['closed_alerted'] ?? false)) {
+                        // Closed while its verify was unclear: the money may have settled. Once only.
+                        $payment->update(['meta' => array_merge((array) $payment->meta, ['closed_alerted' => true])]);
+                        $alert = '⚠️ <b>پرداخت نامشخص روی سفارش بسته</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
+                            ."\nمشتری دوباره پرداخت را بررسی کرد؛ اگر پول واریز شده، بازگردانید.";
+                    }
+
+                    return [$order, 'failed'];
+                }
+                // This request waited on the lock while another one handled the payment:
+                // show that result instead of running a second verify chain.
+                if ((string) $payment->updated_at !== (string) $seen->updated_at) {
+                    return [$order, $unknownBefore && $order->status === Order::STATUS_PENDING ? 'unknown' : 'failed'];
                 }
 
-                return [$order, 'failed'];
-            }
-            // This request waited on the lock while another one handled the payment:
-            // show that result instead of running a second verify chain.
-            if ((string) $payment->updated_at !== (string) $seen->updated_at) {
-                return [$order, $unknownBefore && $order->status === Order::STATUS_PENDING ? 'unknown' : 'failed'];
-            }
+                // After an unclear verify the money may have settled, so a later "not approved"
+                // return must not cancel the order: verify again instead.
+                if (! $unknownBefore && ! $gateway->callbackApproved($request)) {
+                    $payment->update(['status' => Payment::STATUS_CANCELED]);
+                    $order->update(['status' => Order::STATUS_FAILED]);
 
-            // After an unclear verify the money may have settled, so a later "not approved"
-            // return must not cancel the order: verify again instead.
-            if (! $unknownBefore && ! $gateway->callbackApproved($request)) {
-                $payment->update(['status' => Payment::STATUS_CANCELED]);
-                $order->update(['status' => Order::STATUS_FAILED]);
-
-                return [$order, 'failed'];
-            }
-
-            try {
-                $verify = $gateway->verify((string) $payment->authority, (int) $payment->amount);
-            } catch (Throwable $e) {
-                // A thrown verify says nothing about the money: it may have settled.
-                report($e);
-                $verify = ['success' => false, 'unknown' => true, 'error' => $e->getMessage()];
-            }
-
-            if ($verify['unknown'] ?? false) {
-                // Keep the order pending so a retry (same callback URL; verify answers
-                // "already verified" if the money settled) can still finalize it.
-                $payment->update(['meta' => array_merge((array) $payment->meta, [
-                    'verify_unknown' => true, 'verify_error' => $verify['error'] ?? null,
-                    'retry_url' => $payment->meta['retry_url'] ?? $request->fullUrl(),
-                ])]);
-                if (! $unknownBefore) {
-                    $alert = '⚠️ <b>پرداخت تأیید نشد</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
-                        ."\nپاسخ درگاه نامشخص است؛ وضعیت را در پنل درگاه بررسی کنید.";
+                    return [$order, 'failed'];
                 }
 
-                return [$order, 'unknown'];
-            }
-
-            if (! ($verify['success'] ?? false) && $unknownBefore && ! ($verify['amount_mismatch'] ?? false)
-                && $gateway instanceof \App\Services\Payment\SnappPayGateway) {
-                // A decline after an unclear verify is not proof on SnappPay: its verify + settle
-                // cannot be repeated, so a second one is refused even when the first captured the
-                // money. Keep the order open and let staff check. Zibal and Zarinpal answer
-                // "already verified" on a repeat, so their decline is final.
-                if (! ($payment->meta['declined_after_unknown'] ?? false)) {
-                    $payment->update(['meta' => array_merge((array) $payment->meta, ['declined_after_unknown' => true, 'decline' => $verify])]);
-                    $alert = '⚠️ <b>پرداخت نامشخص رد شد</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
-                        ."\nبررسی قبلی نامشخص بود و اکنون درگاه رد می‌کند؛ وضعیت را در پنل درگاه بررسی کنید.";
+                try {
+                    $verify = $gateway->verify((string) $payment->authority, (int) $payment->amount);
+                } catch (Throwable $e) {
+                    // A thrown verify says nothing about the money: it may have settled.
+                    report($e);
+                    $verify = ['success' => false, 'unknown' => true, 'error' => $e->getMessage()];
                 }
 
-                return [$order, 'unknown'];
-            }
+                if ($verify['unknown'] ?? false) {
+                    // Keep the order pending so a retry (same callback URL; verify answers
+                    // "already verified" if the money settled) can still finalize it.
+                    $payment->update(['meta' => array_merge((array) $payment->meta, [
+                        'verify_unknown' => true, 'verify_error' => $verify['error'] ?? null,
+                        'retry_url' => $payment->meta['retry_url'] ?? $request->fullUrl(),
+                    ])]);
+                    if (! $unknownBefore) {
+                        $alert = '⚠️ <b>پرداخت تأیید نشد</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
+                            ."\nپاسخ درگاه نامشخص است؛ وضعیت را در پنل درگاه بررسی کنید.";
+                    }
 
-            if (! ($verify['success'] ?? false)) {
-                $payment->update(['status' => Payment::STATUS_FAILED, 'meta' => $verify]);
-                $order->update(['status' => Order::STATUS_FAILED]);
-                if ($verify['amount_mismatch'] ?? false) {
-                    $alert = '⚠️ <b>مبلغ پرداخت با سفارش نمی‌خواند</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
-                        ."\nمبلغ واریزی را بازگردانید.";
-                } elseif ($verify['settle_refused'] ?? false) {
-                    $alert = '⚠️ <b>تسویه اسنپ‌پی رد شد</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
-                        ."\nخرید تأیید شده بود؛ در پنل اسنپ‌پی بررسی و در صورت نیاز لغو کنید.";
+                    return [$order, 'unknown'];
                 }
 
-                return [$order, 'failed'];
+                if (! ($verify['success'] ?? false) && $unknownBefore && ! ($verify['amount_mismatch'] ?? false)
+                    && $gateway instanceof \App\Services\Payment\SnappPayGateway) {
+                    // A decline after an unclear verify is not proof on SnappPay: its verify + settle
+                    // cannot be repeated, so a second one is refused even when the first captured the
+                    // money. Keep the order open and let staff check. Zibal and Zarinpal answer
+                    // "already verified" on a repeat, so their decline is final.
+                    if (! ($payment->meta['declined_after_unknown'] ?? false)) {
+                        $payment->update(['meta' => array_merge((array) $payment->meta, ['declined_after_unknown' => true, 'decline' => $verify])]);
+                        $alert = '⚠️ <b>پرداخت نامشخص رد شد</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
+                            ."\nبررسی قبلی نامشخص بود و اکنون درگاه رد می‌کند؛ وضعیت را در پنل درگاه بررسی کنید.";
+                    }
+
+                    return [$order, 'unknown'];
+                }
+
+                if (! ($verify['success'] ?? false)) {
+                    $payment->update(['status' => Payment::STATUS_FAILED, 'meta' => $verify]);
+                    $order->update(['status' => Order::STATUS_FAILED]);
+                    if ($verify['amount_mismatch'] ?? false) {
+                        $alert = '⚠️ <b>مبلغ پرداخت با سفارش نمی‌خواند</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
+                            ."\nمبلغ واریزی را بازگردانید.";
+                    } elseif ($verify['settle_refused'] ?? false) {
+                        $alert = '⚠️ <b>تسویه اسنپ‌پی رد شد</b>'."\nسفارش ".e($order->number).' — کد پیگیری '.e($payment->authority)
+                            ."\nخرید تأیید شده بود؛ در پنل اسنپ‌پی بررسی و در صورت نیاز لغو کنید.";
+                    }
+
+                    return [$order, 'failed'];
+                }
+
+                $taken = $verify;
+                $alert = $this->finalizePaidOrder($order, $payment, $verify);
+
+                return [$order, 'paid'];
+            });
+        } catch (\PDOException $e) {
+            if ($taken === null) {
+                throw $e;
             }
-
-            $alert = $this->finalizePaidOrder($order, $payment, $verify);
-
-            return [$order, 'paid'];
-        });
+            // The gateway has taken the money and the database gave way (a deadlock): write it down
+            // again without asking the gateway, which may refuse a second verify.
+            report($e);
+            [$order, $outcome, $alert] = $this->recordTaken($method->key, (string) $identifier, $taken);
+        }
 
         if ($alert) {
             try {
@@ -564,6 +575,35 @@ class CheckoutController extends Controller
         return in_array($outcome, ['paid', 'already'], true)
             ? redirect()->route('checkout.success', $order->number)
             : redirect()->route('checkout.failed', $order->number);
+    }
+
+    /** @return array{0: Order, 1: string, 2: ?string} order, outcome, admin alert */
+    private function recordTaken(string $gateway, string $identifier, array $verify): array
+    {
+        $find = fn () => Payment::where('gateway', $gateway)->where('authority', $identifier);
+        $alert = fn (string $title, Order $order, string $text) => '<b>'.$title."</b>\nسفارش ".e($order->number).' — کد پیگیری '.e($identifier)."\n".$text;
+        try {
+            return DB::transaction(function () use ($find, $verify, $alert) {
+                $payment = $find()->lockForUpdate()->first();
+                $order = Order::whereKey($payment->order_id)->lockForUpdate()->first();
+                if ($order->isPaid()) {
+                    return [$order, 'already', null];
+                }
+                if (! in_array($order->status, [Order::STATUS_PENDING, Order::STATUS_FAILED], true)) {
+                    $payment->update(['status' => Payment::STATUS_PAID, 'ref_id' => $verify['ref_id'] ?? null, 'paid_at' => now()]);
+
+                    return [$order, 'failed', $alert('پرداخت روی سفارش لغوشده', $order, 'مشتری پول را پرداخت کرد ولی سفارش لغو شده است؛ مبلغ را از صفحهٔ سفارش بازگردانید.')];
+                }
+
+                return [$order, 'paid', $this->finalizePaidOrder($order, $payment, $verify)];
+            }, 3);
+        } catch (\PDOException $e) {
+            report($e);
+            $payment = $find()->first();
+            $payment->update(['meta' => array_merge((array) $payment->meta, ['verify_unknown' => true, 'verify_error' => $e->getMessage()])]);
+
+            return [$payment->order, 'unknown', $alert('پرداخت ثبت نشد', $payment->order, 'پول این سفارش دریافت شد ولی ثبت آن اینجا کامل نشد؛ وضعیت را در پنل درگاه بررسی کنید.')];
+        }
     }
 
     /** @return ?string an admin alert when a coupon or gift card was already used up */
@@ -619,31 +659,8 @@ class CheckoutController extends Controller
                 $short[] = 'موجودی کارت هدیه '.e($order->gift_card_code).' کافی نبود';
             }
 
-            // Decrement local cached stock (authoritative qty lives in stock-keeping).
-            // A bundle's order item points at a placeholder variant with no stock of
-            // its own — decrement the real child variants instead, one per
-            // (bundle_item × order quantity).
-            $order->loadMissing(['items.variant.product.bundleItems.variant']);
-            foreach ($order->items as $item) {
-                $variant = $item->variant;
-                if (! $variant) {
-                    continue;
-                }
-                $product = $variant->product;
-                if ($product?->is_bundle) {
-                    foreach ($product->bundleItems as $bi) {
-                        $child = $bi->variant;
-                        if (! $child) {
-                            continue;
-                        }
-                        $need = (int) $item->quantity * (int) $bi->quantity;
-                        $child->decrement('stock_qty', min($need, max(0, (int) $child->stock_qty)));
-                    }
-
-                    continue;
-                }
-                $variant->decrement('stock_qty', min($item->quantity, max(0, (int) $variant->stock_qty)));
-            }
+            // This shop's own count (the authoritative one lives in StoqS).
+            \App\Services\StockKeeping\OrderCancel::takeStock($order);
 
             return $short ? '⚠️ <b>سفارش پرداخت‌شده با تخفیف تکراری</b>'."\nسفارش ".e($order->number)."\n".implode("\n", $short) : null;
         });

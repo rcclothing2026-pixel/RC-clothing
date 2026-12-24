@@ -29,6 +29,16 @@ class OrderRefund
     }
 
     /**
+     * Someone has to look in the gateway's panel before it is asked: an answer is missing, or the
+     * order was cancelled with its payment still «paid», which is also how an order looks whose
+     * money staff gave back in the panel by hand.
+     */
+    public static function mustLook(Order $order): bool
+    {
+        return self::unclear($order->payment) || $order->status === Order::STATUS_CANCELED;
+    }
+
+    /**
      * @param  callable(): bool  $ask  true = the gateway gave the money back, false = it refused
      * @return string 'ok' | 'refused' | 'unclear'
      */

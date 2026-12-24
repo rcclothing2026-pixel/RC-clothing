@@ -26,8 +26,9 @@ class OrderCancel
         $seen = (string) $order->status;
         $lines = null;
         $won = DB::transaction(function () use ($order, $status, $also, $seen, &$lines) {
+            $lines = null;   // a repeat after a deadlock starts over
             $now = Order::whereKey($order->getKey())->lockForUpdate()->first();
-            if (! $now || $now->status !== $seen || $seen === $status || self::isFinal($now)) {
+            if (! $now || $now->status !== $seen || $seen === $status || self::isFinal($now) || self::unpays($now, $status)) {
                 return false;
             }
             if ($status === Order::STATUS_CANCELED && $now->isPaid()) {
@@ -51,11 +52,21 @@ class OrderCancel
         return $order->status === Order::STATUS_CANCELED && $order->paid_at !== null;
     }
 
+    /** «Waiting for payment» or «failed» on an order whose money came in: its stock and sale would be forgotten. */
+    private static function unpays(Order $order, string $status): bool
+    {
+        return $order->isPaid() && $order->paid_at !== null && in_array($status, [Order::STATUS_PENDING, Order::STATUS_FAILED], true);
+    }
+
     /** Why move() changed nothing, for the person who asked ('' = the order already had that status). */
     public static function refusal(Order $order, string $status): string
     {
         if ($order->status === $status) {
             return '';
+        }
+
+        if (self::unpays($order, $status)) {
+            return 'پول این سفارش دریافت شده است؛ به «در انتظار پرداخت» یا «ناموفق» برنمی‌گردد. اگر انجام نمی‌شود، آن را بازپرداخت یا لغو کنید.';
         }
 
         return self::isFinal($order)
@@ -71,6 +82,7 @@ class OrderCancel
     {
         $lines = null;
         DB::transaction(function () use ($order, $payment, $meta, $also, &$lines) {
+            $lines = null;
             $now = Order::whereKey($order->getKey())->lockForUpdate()->first();
             if ($payment) {
                 $payment->refresh();
@@ -100,17 +112,18 @@ class OrderCancel
     {
         $lines = null;
         $won = DB::transaction(function () use ($return, $also, &$lines) {
+            $lines = null;
             $order = $return->order_id ? Order::whereKey($return->order_id)->lockForUpdate()->first() : null;
             $won = ReturnRequest::whereKey($return->getKey())->where('status', '!=', ReturnRequest::STATUS_RECEIVED)
                 ->update(['status' => ReturnRequest::STATUS_RECEIVED, 'updated_at' => now()] + $also) === 1;
             // Cancelling the order has already put every piece of it back.
             if ($won && $order?->status !== Order::STATUS_CANCELED) {
-                $lines = [];
+                $pieces = [];
                 foreach ((array) $return->items as $it) {
                     $variant = ! empty($it['product_variant_id']) ? ProductVariant::with('product')->find($it['product_variant_id']) : null;
-                    array_push($lines, ...self::putBack($variant, (int) ($it['quantity'] ?? 0),
-                        $it['stockkeeping_variant_id'] ?? null, $it['sku'] ?? null, $order?->number));
+                    $pieces[] = [$variant, (int) ($it['quantity'] ?? 0), $it['stockkeeping_variant_id'] ?? null, $it['sku'] ?? null];
                 }
+                $lines = self::putBack($pieces, $order?->number);
             }
 
             return $won;
@@ -135,33 +148,64 @@ class OrderCancel
                 $returned[$k] = ($returned[$k] ?? 0) + (int) ($it['quantity'] ?? 0);
             }
         }
-        $lines = [];
+        $pieces = [];
         foreach ($order->items as $item) {
             $k = $key($item->product_variant_id, $item->sku);
             $already = min((int) $item->quantity, $returned[$k] ?? 0);
             $returned[$k] = ($returned[$k] ?? 0) - $already;
-            array_push($lines, ...self::putBack($item->variant, (int) $item->quantity - $already,
-                $item->stockkeeping_variant_id, $item->sku, (string) $order->number));
+            $pieces[] = [$item->variant, (int) $item->quantity - $already, $item->stockkeeping_variant_id, $item->sku];
+        }
+
+        // An order staff only marked «paid» never took anything from this shop's count.
+        return self::putBack($pieces, (string) $order->number, $order->paid_at !== null);
+    }
+
+    /**
+     * Pieces back into this shop's own count. Returns the same movement as stock lines for StoqS.
+     * A kit puts its components back (a kit StoqS knows: its placeholder variant, StoqS expands it).
+     *
+     * @param  array<array{0: ?ProductVariant, 1: int, 2: mixed, 3: mixed}>  $pieces  size, quantity, StoqS id, barcode
+     */
+    private static function putBack(array $pieces, ?string $saleRef, bool $here = true): array
+    {
+        $local = $lines = [];
+        foreach ($pieces as [$variant, $qty, $skVariantId, $sku]) {
+            if ($qty <= 0) {
+                continue;
+            }
+            $plan = StoqsKits::restock($variant, $qty, $skVariantId ? (int) $skVariantId : null, $sku ? (string) $sku : null, $saleRef);
+            array_push($lines, ...$plan['stoqs']);
+            foreach ($plan['local'] as $id => $n) {
+                $local[$id] = ($local[$id] ?? 0) + $n;
+            }
+        }
+        ksort($local);   // the same order as takeStock()
+        foreach ($here ? $local : [] as $id => $n) {
+            ProductVariant::where('id', $id)->increment('stock_qty', $n);
         }
 
         return $lines;
     }
 
     /**
-     * Pieces back into this shop's own count. Returns the same movement as stock lines for StoqS.
-     * A kit puts its components back (a kit StoqS knows: its placeholder variant, StoqS expands it).
+     * Take an order's sold pieces off this shop's own count, never below zero. In the order of the
+     * sizes' ids, as every put-back does, so two orders with the same sizes never wait on each other.
      */
-    private static function putBack(?ProductVariant $variant, int $qty, mixed $skVariantId, mixed $sku, ?string $saleRef): array
+    public static function takeStock(Order $order): void
     {
-        if ($qty <= 0) {
-            return [];
+        $order->loadMissing(['items.variant.product.bundleItems.variant']);
+        $take = [];
+        foreach ($order->items as $item) {
+            // A bundle's item points at a placeholder with no stock of its own: its real sizes are taken.
+            foreach (StoqsKits::restock($item->variant, (int) $item->quantity, null, null)['local'] as $id => $n) {
+                $take[$id] = ($take[$id] ?? 0) + $n;
+            }
         }
-        $plan = StoqsKits::restock($variant, $qty, $skVariantId ? (int) $skVariantId : null, $sku ? (string) $sku : null, $saleRef);
-        foreach ($plan['local'] as $id => $n) {
-            ProductVariant::where('id', $id)->increment('stock_qty', $n);
+        ksort($take);
+        foreach ($take as $id => $n) {
+            $variant = ProductVariant::whereKey($id)->lockForUpdate()->first();
+            $variant?->decrement('stock_qty', min($n, max(0, (int) $variant->stock_qty)));
         }
-
-        return $plan['stoqs'];
     }
 
     private static function write(Order $order, array $values): void

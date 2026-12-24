@@ -190,11 +190,12 @@ class OrderController extends Controller
                 ? 'مبلغ این سفارش قبلاً بازگردانده شده است.' : 'فقط سفارش پرداخت‌شده قابل بازپرداخت است.');
         }
         $payment = $order->payment;
-        // An earlier request got no clear answer: only someone who has looked in the gateway's own
-        // panel can say whether to ask again (not_returned) or just to record it (returned).
-        $unclear = OrderRefund::unclear($payment);
-        if ($unclear && ! in_array($request->input('checked'), ['returned', 'not_returned'], true)) {
-            return back()->with('error', self::REFUND_UNCLEAR);
+        // Only someone who has looked in the gateway's own panel can say whether to ask it
+        // (not_returned) or just to record what was already given back (returned).
+        $look = OrderRefund::mustLook($order);
+        if ($look && ! in_array($request->input('checked'), ['returned', 'not_returned'], true)) {
+            return back()->with('error', OrderRefund::unclear($payment) ? self::REFUND_UNCLEAR
+                : 'برگشت مبلغ این سفارش لغوشده اینجا ثبت نشده است. پنل درگاه را ببینید و نتیجه را در بخش «پرداخت» همین صفحه ثبت کنید.');
         }
 
         // How to ask for the money back; null = this gateway has no refund of its own.
@@ -208,7 +209,7 @@ class OrderController extends Controller
         }
 
         $gatewayMsg = 'بازپرداخت را در پنل درگاه به‌صورت دستی انجام دهید.';
-        if ($unclear && $request->input('checked') === 'returned') {
+        if ($look && $request->input('checked') === 'returned') {
             $gatewayMsg = 'مبلغ پیش‌تر در درگاه برگشته بود.';
         } elseif ($ask) {
             $answer = OrderRefund::ask($payment, $ask);
@@ -217,9 +218,11 @@ class OrderController extends Controller
             }
             // Refused: the customer has not been paid back, so nothing changes here.
             if ($answer === 'refused') {
-                return back()->with('error', 'بازپرداخت در درگاه ناموفق بود؛ سفارش «پرداخت‌شده» باقی ماند. دوباره تلاش کنید، یا پس از بازپرداخت دستی در پنل درگاه، وضعیت سفارش را «لغو شده» کنید.');
+                return back()->with('error', 'بازپرداخت در درگاه ناموفق بود؛ سفارش «پرداخت‌شده» باقی ماند. دوباره تلاش کنید، یا پس از بازپرداخت دستی در پنل درگاه، سفارش را «لغو شده» کنید و «مبلغ برگشته است» را ثبت کنید.');
             }
             $gatewayMsg = 'بازپرداخت در درگاه ثبت شد.';
+        } elseif ($look) {
+            return back()->with('error', 'این درگاه بازپرداخت خودکار ندارد. مبلغ را در پنل درگاه برگردانید و سپس «مبلغ برگشته است» را ثبت کنید.');
         }
 
         $cancelled = OrderCancel::refunded($order, $payment);
