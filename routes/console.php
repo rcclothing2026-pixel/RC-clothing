@@ -116,6 +116,15 @@ Schedule::call(function () use ($due) {
     }
 })->everyMinute()->name('sk-collections')->withoutOverlapping();
 
+// Once a day: paid orders, returns and stock that differ from StoqS, told to the managers. The usual
+// pull goes first, so that a sale of the last few minutes is not reported as a difference.
+Schedule::call(function () use ($due) {
+    if ($due('compare', 1440)) {
+        Artisan::call('stockkeeping:pull', ['--source' => 'auto']);
+        Artisan::call('stoqs:compare');
+    }
+})->everyMinute()->name('stoqs-compare')->withoutOverlapping();
+
 // Daily low-stock digest to Telegram admins.
 Schedule::call(function () use ($due) {
     if ($due('lowstock', 1440)) {
