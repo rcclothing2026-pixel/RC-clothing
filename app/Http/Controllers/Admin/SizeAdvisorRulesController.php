@@ -44,9 +44,11 @@ class SizeAdvisorRulesController extends Controller
                 'saved' => is_array($saved) ? $saved : null,
                 'old' => old('rules'),
                 'errors' => (object) (session('errors')?->getBag('default')->toArray() ?? []),
-                'guides' => SizeGuide::where('is_active', true)->orderBy('name')->get()
+                'guides' => SizeGuide::with('products.variants')->where('is_active', true)->orderBy('name')->get()
                     ->filter(fn (SizeGuide $g) => $g->chartRows() !== [] && ($g->chart['type'] ?? null) !== 'shoes')
-                    ->map(fn (SizeGuide $g) => ['id' => $g->id, 'name' => $g->name, 'chart' => $g->chart, 'sizes' => array_column($g->chartRows(), 'size')])
+                    // With the sizes its products sell, so the try-it box answers as the product page does.
+                    ->map(fn (SizeGuide $g) => ['id' => $g->id, 'name' => $g->name, 'chart' => $g->chart, 'sizes' => collect($g->chartRows())->pluck('size')
+                        ->merge($g->products->flatMap->variants->pluck('size'))->filter()->unique()->values()->all()])
                     ->values()->all(),
             ],
         ]);

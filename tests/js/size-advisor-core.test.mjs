@@ -347,6 +347,14 @@ test('a letter size the chart leaves out follows the body table', () => {
     const tall = { type: 'height', rows: [{ size: 'M', height: [165, 175] }, { size: 'L', height: [175, 185] }] };
     assert.deepEqual(sizesOf(usableRows(tall, ['S', 'M', 'L'])), ['M', 'L']);
     assert.deepEqual(sizesOf(usableRows(TEE, ['M', 'L', '40'])), ['M', 'L']);
+    // An inside leg is still asked for, and an unlisted size does not win by having none.
+    const legs = { type: 'pants', rows: [['S', 71], ['L', 83], ['XL', 89]].map(([size, w]) => ({ size, waist: [w, w + 6], inseam: 78 })) };
+    assert.ok(needs({ ...legs, rows: legs.rows.slice(1) }, ['M', 'L', 'XL']).measures.includes('inseam'));
+    assert.equal(advise(legs, ['S', 'M', 'L', 'XL'], man(192, 80, { waist: 84 })).size, advise({ ...legs, rows: [...legs.rows, { size: 'M', waist: [77, 83], inseam: 78 }] }, ['S', 'M', 'L', 'XL'], man(192, 80, { waist: 84 })).size);
+    // Chest and height columns: the chest still decides for a size only the table knows.
+    const both = { type: 'top', rows: [['M', 93, 165], ['L', 99, 175]].map(([size, c, h]) => ({ size, chest: [c, c + 6], height: [h, h + 10] })) };
+    assert.equal(advise(both, ['S', 'M', 'L'], woman(165, 60)).size, 'S');
+    assert.deepEqual(Object.keys(usableRows(both, ['M', 'L'])[0].fits), ['chest', 'height']);
 });
 
 test('advice says when the chart misses sizes that are on sale', () => {

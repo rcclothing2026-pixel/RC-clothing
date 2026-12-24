@@ -25,6 +25,8 @@ $APP_DIR    = '__APP_DIR__';
 $DO_MIGRATE = (($_GET['migrate'] ?? '0') === '1');
 $DO_SEED    = (($_GET['seed'] ?? '0') === '1');
 
+header('X-LiteSpeed-Purge: *'); // new pages at once on hosts that cache them
+
 // ---- guard ------------------------------------------------------------------
 if ($TOKEN === '__DEPLOY_'.'TOKEN__' || ! hash_equals($TOKEN, (string) ($_GET['token'] ?? ''))) {
     http_response_code(403);

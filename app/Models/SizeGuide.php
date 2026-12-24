@@ -21,7 +21,9 @@ class SizeGuide extends Model
     /** Rows of either chart form: {type, rows} or a bare list (see readChart() in size-advisor-core.js). */
     public function chartRows(): array
     {
-        return $this->chart['rows'] ?? $this->chart ?? [];
+        $rows = is_array($this->chart) ? ($this->chart['rows'] ?? $this->chart) : [];
+
+        return array_values(array_filter(is_array($rows) ? $rows : [], fn ($row) => is_array($row) && is_scalar($row['size'] ?? null)));
     }
 
     public function products(): HasMany

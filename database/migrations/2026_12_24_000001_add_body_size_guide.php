@@ -23,6 +23,9 @@ return new class extends Migration
 
     private const TOPS = ['tyshrt', 'gampr', 'tshirt', 't-shirt', 'shirt', 'polo', 'hoodie', 'jumper', 'sweater', 'jacket', 'tops', 'تیشرت', 'پولو', 'پیراهن', 'هودی', 'سویشرت', 'جامپر', 'کاپشن', 'ژاکت'];
 
+    /** Hats, towels, overgrips and the rest: never a clothes guide, whatever else they are filed under. */
+    private const OTHERS = ['klah', 'holh', 'mtfrkh', 'loazm-ganby', 'کلاه', 'حوله'];
+
     private const GUIDES = [
         'top' => [
             'name' => 'راهنمای سایز بالاتنه / Tops size guide',
@@ -45,7 +48,7 @@ return new class extends Migration
         foreach (DB::table('products')->whereNull('size_guide_id')->whereIn('id', $sized->keys()->all())->get(['id', 'name', 'category_id']) as $product) {
             $own = collect($links->get($product->id))->pluck('category_id')->push($product->category_id)->map(fn ($id) => $names[$id] ?? '');
             $has = fn (array $words) => $own->contains(fn ($category) => collect($words)->contains(fn ($word) => str_contains($category, $word)));
-            $type = $has(self::BOTTOMS) ? 'pants' : ($has(self::TOPS) ? 'top' : null);
+            $type = $has(self::OTHERS) ? null : ($has(self::BOTTOMS) ? 'pants' : ($has(self::TOPS) ? 'top' : null));
             if ($type) {
                 $give[$type][$product->id] = $product->name;
             }

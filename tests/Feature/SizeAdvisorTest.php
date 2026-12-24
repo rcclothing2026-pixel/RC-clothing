@@ -173,6 +173,7 @@ class SizeAdvisorTest extends TestCase
         $sleeves = $this->inCategory('short-sleeve-tshirt', 'آستین کوتاه', ['M', 'L']);
         $socks = $this->inCategory('mtfrkh', 'متفرقه', ['S', 'M']);
         $cap = $this->inCategory('klah', 'کلاه', ['S', 'M']);
+        \Illuminate\Support\Facades\DB::table('category_product')->insertOrIgnore(['category_id' => $tee->category_id, 'product_id' => $cap->id]); // also filed under T-shirts
         $kept = $this->inCategory('tyshrt', 'تی‌شرت', ['M', 'L'], ['size_guide_id' => $own->id]);
         $numbered = $this->inCategory('tyshrt', 'تی‌شرت', ['M', '42']);
         $migration = require database_path('migrations/2026_12_24_000001_add_body_size_guide.php');

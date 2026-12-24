@@ -190,8 +190,11 @@ export function usableRows(chart, productSizes, rules = DEFAULT_RULES) {
     // One size alone only makes sense when its range is known, not guessed from its width.
     if (!kept.length || (kept.length === 1 && !range(kept[0][lead]))) return [];
 
-    const shared = measures.filter((m) => kept.every((r) => r.fits[m]));
-    return [...kept, ...unlistedRows(kept, sold, shared, lead, rules)]
+    // The body table has no heights, so a second opinion by height gives way to a size the chart leaves out.
+    const inAll = (list) => measures.filter((m) => list.every((r) => r.fits[m]));
+    const every = [...kept, ...unlistedRows(kept, sold, inAll(kept).filter((m) => m === lead || m !== 'height'), lead, rules)];
+    const shared = inAll(every);
+    return every
         .map((r) => ({ ...r, type, lead, fits: Object.fromEntries(shared.map((m) => [m, r.fits[m]])) }))
         .sort((a, b) => middle(a.fits[lead]) - middle(b.fits[lead]));
 }
@@ -199,7 +202,7 @@ export function usableRows(chart, productSizes, rules = DEFAULT_RULES) {
 /**
  * Rows for letter sizes on sale that the chart leaves out, so nobody is sent to the next size that
  * happens to be listed. They follow the body table, moved as far as the nearest listed size is from
- * it: a garment that is cut small is cut small in every size.
+ * it: a garment that is cut small is cut small in every size. Trousers take its inside leg too.
  */
 function unlistedRows(rows, sold, measures, lead, rules) {
     const at = (key, m) => named(key, m, rules);
@@ -209,7 +212,7 @@ function unlistedRows(rows, sold, measures, lead, rules) {
         const gap = (r) => Math.abs(middle(at(r.key, lead)) - middle(at(key, lead)));
         const near = known.reduce((a, b) => (gap(b) < gap(a) ? b : a));
         const moved = (m) => at(key, m).map((v) => v + near.fits[m][1] - at(near.key, m)[1]);
-        return { key, size, unlisted: true, fits: Object.fromEntries(measures.map((m) => [m, moved(m)])) };
+        return { key, size, unlisted: true, inseam: near.inseam, fits: Object.fromEntries(measures.map((m) => [m, moved(m)])) };
     });
 }
 

@@ -56,8 +56,8 @@
                 : collect($guide->chartRows())->map(function ($r) {
                     $row = \Illuminate\Support\Arr::only($r, ['size', 'width', 'length', 'inseam', 'insole']);
                     foreach (['chest', 'waist', 'hip', 'height', 'foot'] as $key) {
-                        if (isset($r[$key])) {
-                            [$row["{$key}_min"], $row["{$key}_max"]] = $r[$key];
+                        if (is_array($r[$key] ?? null) && count($r[$key]) === 2) {
+                            [$row["{$key}_min"], $row["{$key}_max"]] = array_values($r[$key]);
                         }
                     }
 

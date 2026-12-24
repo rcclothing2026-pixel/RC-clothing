@@ -136,6 +136,31 @@ class SizeAdvisorRulesTest extends TestCase
         $this->assertNotContains($shoes->id, $offered);
     }
 
+    public function test_the_try_it_box_knows_sizes_that_are_sold_but_not_in_the_chart(): void
+    {
+        $guide = $this->guide([['size' => 'M', 'width' => 61], ['size' => 'XL', 'width' => 64]]);
+        $this->product($guide); // sells M and L
+
+        $setup = $this->actingAs($this->admin())->get(route('admin.size-advisor-rules.edit'))->viewData('setup');
+        $sizes = collect($setup['guides'])->firstWhere('id', $guide->id)['sizes'];
+        $this->assertEqualsCanonicalizing(['M', 'L', 'XL'], $sizes);
+    }
+
+    public function test_a_damaged_chart_breaks_neither_page(): void
+    {
+        $guide = $this->guide([['size' => 'M', 'width' => 61]]);
+        $product = $this->product($guide);
+        $admin = $this->admin();
+
+        foreach (['"str"', 'true', '5', '{"type":"top"}', '{"type":"top","rows":"x"}', '["a"]', '[{"chest":90}]', '[{"size":"M","chest":[90]}]'] as $raw) {
+            DB::table('size_guides')->where('id', $guide->id)->update(['chart' => $raw]);
+
+            $this->get(route('product.show', $product))->assertOk();
+            $this->actingAs($admin)->get(route('admin.size-guides.edit', $guide))->assertOk();
+            $this->actingAs($admin)->get(route('admin.size-advisor-rules.edit'))->assertOk();
+        }
+    }
+
     public function test_the_off_switch_hides_the_button_but_not_the_size_guide(): void
     {
         $product = $this->product($this->guide([['size' => 'M', 'width' => 61]]));
