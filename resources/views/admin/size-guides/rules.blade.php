@@ -124,7 +124,7 @@
                 <label class="text-xs text-brand-700">پسند پوشش
                     <select x-model="test.fit" class="{{ $input }} mt-1"><option value="snug">جذب</option><option value="regular">معمولی</option><option value="loose">آزاد</option></select>
                 </label>
-                <label class="text-xs text-brand-700">راهنمای سایز
+                <label class="text-xs text-brand-700 lg:col-span-2">راهنمای سایز
                     <select x-model="test.chart" name="try_chart" class="{{ $input }} mt-1">
                         <template x-for="c in charts" :key="c.id"><option :value="c.id" x-text="c.name"></option></template>
                     </select>
