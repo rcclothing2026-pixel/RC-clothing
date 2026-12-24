@@ -429,7 +429,9 @@ class StockKeepingReporter
                     ? now()->addDay() : now()->addSeconds(min(1800, 30 * (2 ** min($attempts, 10)))),
             ]);
             if ($refused && in_array($event->type, [IntegrationEvent::TYPE_SALE_CREATED, IntegrationEvent::TYPE_SALE_RETURNED], true)
-                && ($e instanceof StoqsRefused || $attempts === self::REFUSALS_BEFORE_ALERT)) {
+                && ($e instanceof StoqsRefused || $attempts >= self::REFUSALS_BEFORE_ALERT)
+                // Once per row, whichever attempt it is: earlier ones may have failed for the connection.
+                && \Illuminate\Support\Facades\Cache::add('stoqs:refusal-told:'.$event->id, 1, now()->addDays(60))) {
                 $this->alertRefused($event, $e);
             }
             if (! $blocked) {

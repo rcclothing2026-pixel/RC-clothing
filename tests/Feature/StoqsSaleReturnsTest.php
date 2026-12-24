@@ -139,7 +139,7 @@ class StoqsSaleReturnsTest extends TestCase
         $this->features(true);
         $this->ok();
         $o = $this->order($this->a, 1);
-        OrderCancel::restock($o);   // what the Telegram cancel button calls
+        $this->assertTrue(OrderCancel::move($o, 'canceled'));   // what the Telegram cancel button calls
 
         $this->assertSame([['sale_ref' => 'T-100', 'return_id' => 'CANCEL-T-100', 'kind' => 'full', 'reason' => 'cancel']], $this->sent('sales/returns'));
         $this->assertSame([], $this->sent('stock-adjust'));

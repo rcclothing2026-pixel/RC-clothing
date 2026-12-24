@@ -85,7 +85,9 @@ class StoqsContent
     /** Does another StoqS product merged into this one still have a size on sale here? */
     public static function othersActive(Product $p, int $pid): bool
     {
-        $others = $p->exists ? self::siblingVariants($p, $pid) : [];
+        // A withdrawn one («off») does not count, even while its sizes are only hidden with the product.
+        $on = array_filter((array) ($p->stoqs_meta['p'] ?? []), fn ($r, $id) => (int) $id !== $pid && empty($r['off']), ARRAY_FILTER_USE_BOTH);
+        $others = $p->exists ? array_merge([], ...array_map(fn ($r) => array_map('intval', (array) ($r['v'] ?? [])), array_values($on))) : [];
 
         return $others !== [] && $p->variants()->where('is_active', true)->whereIn('stockkeeping_variant_id', $others)->exists();
     }
@@ -93,16 +95,51 @@ class StoqsContent
     /**
      * One StoqS product left the site (unpublished or archived). Where other colours merged into
      * the same shop product are still on sale only its own sizes are hidden, else the product.
+     * It stays marked «off», so its sizes do not come back when another colour does (cameBack()).
      */
     public static function withdraw(Product $p, int $pid): void
     {
+        self::setOff($p, $pid, true);
         if (! self::othersActive($p, $pid)) {
             Product::whereKey($p->id)->update(['is_active' => false]);
         }
         if (count(self::pids($p)) > 1) {
-            $own = array_diff(array_map('intval', (array) ($p->stoqs_meta['p'][$pid]['v'] ?? [])), self::siblingVariants($p, $pid));
-            $p->variants()->whereIn('stockkeeping_variant_id', $own)->where('is_active', true)->update(['is_active' => false]);
+            self::hideSizes($p, $pid);
         }
+    }
+
+    /** StoqS sells this one on the site (again): the colours withdrawn meanwhile stay away. */
+    public static function cameBack(Product $p, int $pid): void
+    {
+        self::setOff($p, $pid, false);
+        foreach ((array) ($p->stoqs_meta['p'] ?? []) as $other => $row) {
+            if ((int) $other !== $pid && ! empty($row['off'])) {
+                self::hideSizes($p, (int) $other);
+            }
+        }
+    }
+
+    /** Hide the sizes only this StoqS product has in the shop product. */
+    private static function hideSizes(Product $p, int $pid): void
+    {
+        $own = array_diff(array_map('intval', (array) ($p->stoqs_meta['p'][$pid]['v'] ?? [])), self::siblingVariants($p, $pid));
+        $p->variants()->whereIn('stockkeeping_variant_id', $own)->where('is_active', true)->update(['is_active' => false]);
+    }
+
+    private static function setOff(Product $p, int $pid, bool $off): void
+    {
+        $row = $p->stoqs_meta['p'][$pid] ?? null;
+        if ($row === null || ! empty($row['off']) === $off) {
+            return;
+        }
+        self::setMeta($p, function (array $m) use ($pid, $off) {
+            unset($m['p'][$pid]['off']);
+            if ($off) {
+                $m['p'][$pid]['off'] = true;
+            }
+
+            return $m;
+        });
     }
 
     /** The list price: the struck price when the product shows a discount. */
@@ -570,13 +607,48 @@ class StoqsContent
             ];
             if (isset($sp['variants']) && is_array($sp['variants'])) {
                 $row['v'] = array_values(array_filter(array_map(fn ($v) => (int) ($v['variant_id'] ?? 0), $sp['variants'])));
-                $floors = array_filter(array_map(fn ($v) => $v['floor_price'] ?? null, $sp['variants']), fn ($f) => $f !== null);
-                $row['floor'] = $floors ? (int) ceil((float) max($floors)) : null;
+                $row['floor'] = self::highestFloor($sp['variants']);
             }
             $m['p'][$spid] = $row;
 
             return $m;
         });
+        self::applyFloor($p);
+    }
+
+    /**
+     * A price StoqS sent on its own (price.changed): what is remembered as «StoqS's price» follows,
+     * else a price set back here would look unchanged and never be sent. The text and its time
+     * («at», which the text conflict check compares) are left alone.
+     */
+    public static function rememberPrice(Product $p, array $sp): void
+    {
+        $spid = (int) ($sp['product_id'] ?? 0);
+        $price = $sp['base_price'] ?? $sp['price'] ?? null;
+        if ($price === null || ! isset($p->stoqs_meta['p'][$spid]['base'])) {
+            return;
+        }
+        self::setMeta($p, function (array $m) use ($spid, $sp, $price) {
+            $m['p'][$spid]['base']['base_price'] = (float) $price;
+            $floors = array_filter((array) ($sp['variants'] ?? []), fn ($v) => is_array($v) && array_key_exists('floor_price', $v));
+            if ($floors) {
+                $m['p'][$spid]['floor'] = self::highestFloor($floors);
+            }
+
+            return $m;
+        });
+        self::applyFloor($p);
+    }
+
+    private static function highestFloor(array $variants): ?int
+    {
+        $floors = array_filter(array_map(fn ($v) => $v['floor_price'] ?? null, $variants), fn ($f) => $f !== null);
+
+        return $floors ? (int) ceil((float) max($floors)) : null;
+    }
+
+    private static function applyFloor(Product $p): void
+    {
         $floors = array_filter(array_map(fn ($r) => $r['floor'] ?? null, (array) ($p->stoqs_meta['p'] ?? [])), fn ($f) => $f !== null);
         $floor = $floors ? max($floors) : null;
         if ($p->stoqs_floor_price !== $floor) {

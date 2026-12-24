@@ -3,14 +3,17 @@
 namespace App\Services\StockKeeping;
 
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\ProductVariant;
 use App\Models\ReturnRequest;
 use App\Models\StockkeeepingLog;
+use Illuminate\Support\Facades\DB;
 
 /**
- * The one way a paid order is undone: the admin's order page, the list's bulk change, a refund
- * and the Telegram buttons all come through here, so each of them puts the stock back once,
- * here and at StoqS.
+ * The one way an order changes status, is refunded or takes a return back: the admin's order page,
+ * the list's bulk change, a refund, the returns page and the Telegram buttons all come through
+ * here. Each holds the order's row while it changes the status and this shop's own stock, so a
+ * piece goes back once whatever happens at the same moment. StoqS is told after that.
  */
 class OrderCancel
 {
@@ -18,65 +21,193 @@ class OrderCancel
      * Move an order to a status, once. True only for the request that made the change: a second
      * click, or a second admin at the same moment, gets false and must do nothing more.
      */
-    public static function claim(Order $order, string $status, array $also = []): bool
+    public static function move(Order $order, string $status, array $also = []): bool
     {
-        $old = (string) $order->status;
-        if ($old === $status) {
-            return false;
-        }
-        $won = Order::whereKey($order->getKey())->where('status', $old)
-            ->update(['status' => $status, 'updated_at' => now()] + $also) === 1;
+        $seen = (string) $order->status;
+        $lines = null;
+        $won = DB::transaction(function () use ($order, $status, $also, $seen, &$lines) {
+            $now = Order::whereKey($order->getKey())->lockForUpdate()->first();
+            if (! $now || $now->status !== $seen || $seen === $status || self::isFinal($now)) {
+                return false;
+            }
+            if ($status === Order::STATUS_CANCELED && $now->isPaid()) {
+                $lines = self::putOrderBack($now);
+            }
+            self::write($now, ['status' => $status] + $also);
+
+            return true;
+        }, 3);
         $order->refresh();
+        if ($lines !== null) {
+            self::tellCancelled($order, $lines);
+        }
 
         return $won;
     }
 
-    /** The same for a return request: true only for the request that marked it received. */
-    public static function claimReceived(ReturnRequest $return, array $also = []): bool
+    /** A paid order that was cancelled: its stock is back and StoqS has undone the sale. */
+    public static function isFinal(Order $order): bool
     {
-        $won = ReturnRequest::whereKey($return->getKey())->where('status', '!=', ReturnRequest::STATUS_RECEIVED)
-            ->update(['status' => ReturnRequest::STATUS_RECEIVED, 'updated_at' => now()] + $also) === 1;
+        return $order->status === Order::STATUS_CANCELED && $order->paid_at !== null;
+    }
+
+    /** Why move() changed nothing, for the person who asked ('' = the order already had that status). */
+    public static function refusal(Order $order, string $status): string
+    {
+        if ($order->status === $status) {
+            return '';
+        }
+
+        return self::isFinal($order)
+            ? 'این سفارش پرداخت‌شده لغو شده و کالای آن به موجودی برگشته است؛ وضعیت آن دیگر تغییر نمی‌کند. برای ارسال دوباره، سفارش تازه ثبت کنید.'
+            : 'وضعیت این سفارش همین حالا در جای دیگری تغییر کرد؛ آن را دوباره ببینید.';
+    }
+
+    /**
+     * The money is back with the customer: the payment is refunded, and the order is cancelled
+     * whatever it became while the gateway was answering. True when this call cancelled it.
+     */
+    public static function refunded(Order $order, ?Payment $payment, array $meta = [], array $also = []): bool
+    {
+        $lines = null;
+        DB::transaction(function () use ($order, $payment, $meta, $also, &$lines) {
+            $now = Order::whereKey($order->getKey())->lockForUpdate()->first();
+            if ($payment) {
+                $payment->refresh();
+                $payment->update([
+                    'status' => Payment::STATUS_REFUNDED,
+                    'meta' => array_merge(array_diff_key((array) $payment->meta, ['refund_unclear_at' => 1]), $meta, ['refunded_at' => now()->toDateTimeString()]),
+                ]);
+            }
+            if ($now->status !== Order::STATUS_CANCELED) {
+                $lines = self::putOrderBack($now);
+                $also['status'] = Order::STATUS_CANCELED;
+            }
+            if ($also) {
+                self::write($now, $also);
+            }
+        }, 3);
+        $order->refresh();
+        if ($lines !== null) {
+            self::tellCancelled($order, $lines);
+        }
+
+        return $lines !== null;
+    }
+
+    /** Mark a return received, once, and put its goods back. False when it already was. */
+    public static function receive(ReturnRequest $return, array $also = []): bool
+    {
+        $lines = null;
+        $won = DB::transaction(function () use ($return, $also, &$lines) {
+            $order = $return->order_id ? Order::whereKey($return->order_id)->lockForUpdate()->first() : null;
+            $won = ReturnRequest::whereKey($return->getKey())->where('status', '!=', ReturnRequest::STATUS_RECEIVED)
+                ->update(['status' => ReturnRequest::STATUS_RECEIVED, 'updated_at' => now()] + $also) === 1;
+            // Cancelling the order has already put every piece of it back.
+            if ($won && $order?->status !== Order::STATUS_CANCELED) {
+                $lines = [];
+                foreach ((array) $return->items as $it) {
+                    $variant = ! empty($it['product_variant_id']) ? ProductVariant::with('product')->find($it['product_variant_id']) : null;
+                    array_push($lines, ...self::putBack($variant, (int) ($it['quantity'] ?? 0),
+                        $it['stockkeeping_variant_id'] ?? null, $it['sku'] ?? null, $order?->number));
+                }
+            }
+
+            return $won;
+        }, 3);
         $return->refresh();
+        if ($lines !== null) {
+            self::tellReceived($return, $lines);
+        }
 
         return $won;
     }
 
-    /** Put a cancelled paid order's items back: this shop's own count, then StoqS. */
-    public static function restock(Order $order): void
+    /** What the order still has out: all of it, less what received returns already put back. */
+    private static function putOrderBack(Order $order): array
     {
         $order->loadMissing('items.variant.product');
-        $skItems = [];
+        $key = fn ($variantId, $sku) => $variantId ? 'v'.$variantId : 's'.$sku;
+        $returned = [];
+        foreach (ReturnRequest::where('order_id', $order->id)->where('status', ReturnRequest::STATUS_RECEIVED)->get() as $return) {
+            foreach ((array) $return->items as $it) {
+                $k = $key($it['product_variant_id'] ?? null, $it['sku'] ?? '');
+                $returned[$k] = ($returned[$k] ?? 0) + (int) ($it['quantity'] ?? 0);
+            }
+        }
+        $lines = [];
         foreach ($order->items as $item) {
-            $qty = (int) $item->quantity;
-            if ($qty <= 0) {
-                continue;
-            }
-            // A kit puts its components back (a kit StoqS knows: its placeholder variant, StoqS expands it).
-            $plan = StoqsKits::restock($item->variant, $qty,
-                $item->stockkeeping_variant_id ? (int) $item->stockkeeping_variant_id : null, $item->sku ? (string) $item->sku : null, (string) $order->number);
-            foreach ($plan['local'] as $id => $n) {
-                ProductVariant::where('id', $id)->increment('stock_qty', $n);
-            }
-            array_push($skItems, ...$plan['stoqs']);
+            $k = $key($item->product_variant_id, $item->sku);
+            $already = min((int) $item->quantity, $returned[$k] ?? 0);
+            $returned[$k] = ($returned[$k] ?? 0) - $already;
+            array_push($lines, ...self::putBack($item->variant, (int) $item->quantity - $already,
+                $item->stockkeeping_variant_id, $item->sku, (string) $order->number));
         }
 
-        if (StoqsSites::supports('sale_returns')) {
-            StoqsReturns::cancel($order);   // 5.2.138: StoqS restocks itself
+        return $lines;
+    }
 
-            return;
+    /**
+     * Pieces back into this shop's own count. Returns the same movement as stock lines for StoqS.
+     * A kit puts its components back (a kit StoqS knows: its placeholder variant, StoqS expands it).
+     */
+    private static function putBack(?ProductVariant $variant, int $qty, mixed $skVariantId, mixed $sku, ?string $saleRef): array
+    {
+        if ($qty <= 0) {
+            return [];
         }
-        // An older StoqS: a plain stock change, and only for a sale StoqS has.
-        if (! StoqsReturns::dropUnsentSale($order) || $skItems === []) {
-            return;
+        $plan = StoqsKits::restock($variant, $qty, $skVariantId ? (int) $skVariantId : null, $sku ? (string) $sku : null, $saleRef);
+        foreach ($plan['local'] as $id => $n) {
+            ProductVariant::where('id', $id)->increment('stock_qty', $n);
         }
-        $ref = 'CXL-'.$order->number;
+
+        return $plan['stoqs'];
+    }
+
+    private static function write(Order $order, array $values): void
+    {
+        Order::whereKey($order->getKey())->update($values + ['updated_at' => now()]);
+    }
+
+    /** StoqS undoes the sale. Never breaks the cancel, which is already done here. */
+    private static function tellCancelled(Order $order, array $lines): void
+    {
         try {
-            app(StockKeepingClient::class)->adjustStock($skItems, 'website_cancel', $ref);
-            StockkeeepingLog::record(StockkeeepingLog::TYPE_CANCEL_RESTOCK, 'out', $ref, $order->id, $skItems);
+            if (StoqsSites::supports('sale_returns')) {
+                StoqsReturns::cancel($order);   // 5.2.138: StoqS restocks itself
+
+                return;
+            }
+            // An older StoqS: a plain stock change, and only for a sale StoqS has.
+            if (StoqsReturns::dropUnsentSale($order) && $lines !== []) {
+                self::adjust($lines, 'website_cancel', 'CXL-'.$order->number, StockkeeepingLog::TYPE_CANCEL_RESTOCK, (int) $order->id);
+            }
         } catch (\Throwable $e) {
             report($e);
-            StockkeeepingLog::record(StockkeeepingLog::TYPE_CANCEL_RESTOCK, 'out', $ref, $order->id, $skItems,
-                'failed', null, $e->getMessage());
+        }
+    }
+
+    private static function tellReceived(ReturnRequest $return, array $lines): void
+    {
+        try {
+            if (StoqsSites::supports('sale_returns')) {
+                StoqsReturns::receive($return);   // 5.2.138: StoqS restocks itself
+            } elseif ($lines !== []) {
+                self::adjust($lines, 'website_return', 'RET-'.$return->id, StockkeeepingLog::TYPE_RETURN_RESTOCK, $return->order_id ? (int) $return->order_id : null);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    private static function adjust(array $lines, string $reason, string $ref, string $type, ?int $orderId): void
+    {
+        try {
+            app(StockKeepingClient::class)->adjustStock($lines, $reason, $ref);
+            StockkeeepingLog::record($type, 'out', $ref, $orderId, $lines);
+        } catch (\Throwable $e) {
+            report($e);
+            StockkeeepingLog::record($type, 'out', $ref, $orderId, $lines, 'failed', null, $e->getMessage());
         }
     }
 }

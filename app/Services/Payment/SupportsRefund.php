@@ -9,6 +9,9 @@ namespace App\Services\Payment;
  */
 interface SupportsRefund
 {
-    /** Refund a transaction. Returns true if the gateway accepted the refund. */
+    /**
+     * Refund a transaction. True = the gateway accepted it, false = it refused. Throws when no
+     * usable answer came: the money may have moved (see OrderRefund).
+     */
     public function refund(string $identifier, int $amountToman): bool;
 }

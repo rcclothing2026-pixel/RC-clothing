@@ -139,12 +139,7 @@
                 @else
                     <p class="text-brand-400">—</p>
                 @endif
-                @if ($order->isPaid() && optional($order->payment)->status !== 'refunded')
-                    <form action="{{ route('admin.orders.refund', $order) }}" method="POST" class="mt-3" onsubmit="return confirm('سفارش بازپرداخت و لغو شود؟ موجودی به انبار بازمی‌گردد.')">
-                        @csrf
-                        <button class="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50">↩ بازپرداخت و لغو</button>
-                    </form>
-                @endif
+                @include('admin.orders._refund')
             </div>
 
             <div class="border-t border-brand-100 pt-4 text-xs text-brand-400">

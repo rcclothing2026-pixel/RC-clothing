@@ -3,14 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\ProductVariant;
 use App\Models\ReturnRequest;
-use App\Models\StockkeeepingLog;
-use App\Services\StockKeeping\StockKeepingClient;
+use App\Services\StockKeeping\OrderCancel;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Throwable;
 
 class ReturnController extends Controller
 {
@@ -36,7 +33,7 @@ class ReturnController extends Controller
         ]);
     }
 
-    public function update(Request $request, ReturnRequest $return, StockKeepingClient $stockKeeping): RedirectResponse
+    public function update(Request $request, ReturnRequest $return): RedirectResponse
     {
         $data = $request->validate([
             'status' => ['required', 'in:approved,rejected,received'],
@@ -49,9 +46,7 @@ class ReturnController extends Controller
         }
         $note = ['admin_note' => $data['admin_note'] ?? null];
         if ($data['status'] === ReturnRequest::STATUS_RECEIVED) {
-            if (\App\Services\StockKeeping\OrderCancel::claimReceived($return, $note + ['resolved_at' => now()])) {
-                $this->restock($return, $stockKeeping);
-            } else {
+            if (! OrderCancel::receive($return, $note + ['resolved_at' => now()])) {
                 $return->update($note);
             }
         } else {
@@ -59,43 +54,5 @@ class ReturnController extends Controller
         }
 
         return redirect()->route('admin.returns.show', $return)->with('success', 'وضعیت مرجوعی به‌روزرسانی شد.');
-    }
-
-    private function restock(ReturnRequest $return, StockKeepingClient $stockKeeping): void
-    {
-        $skItems = [];
-        foreach ($return->items as $it) {
-            $qty = (int) ($it['quantity'] ?? 0);
-            if ($qty <= 0) {
-                continue;
-            }
-            // A kit puts its components back (a kit StoqS knows: its placeholder variant, StoqS expands it).
-            $variant = ! empty($it['product_variant_id']) ? ProductVariant::with('product')->find($it['product_variant_id']) : null;
-            $plan = \App\Services\StockKeeping\StoqsKits::restock($variant, $qty,
-                ! empty($it['stockkeeping_variant_id']) ? (int) $it['stockkeeping_variant_id'] : null, ! empty($it['sku']) ? (string) $it['sku'] : null, $return->order?->number);
-            foreach ($plan['local'] as $id => $n) {
-                ProductVariant::where('id', $id)->increment('stock_qty', $n);
-            }
-            array_push($skItems, ...$plan['stoqs']);
-        }
-
-        if (\App\Services\StockKeeping\StoqsSites::supports('sale_returns')) {
-            \App\Services\StockKeeping\StoqsReturns::receive($return);   // 5.2.138: StoqS restocks itself
-        } elseif ($skItems) {
-            $ref = 'RET-'.$return->id;
-            $orderId = $return->order_id ?? null;
-            try {
-                $stockKeeping->adjustStock($skItems, 'website_return', $ref);
-                StockkeeepingLog::record(
-                    StockkeeepingLog::TYPE_RETURN_RESTOCK, 'out', $ref, $orderId, $skItems,
-                );
-            } catch (Throwable $e) {
-                report($e); // local restock already done; StoqS sync is best-effort
-                StockkeeepingLog::record(
-                    StockkeeepingLog::TYPE_RETURN_RESTOCK, 'out', $ref, $orderId, $skItems,
-                    'failed', null, $e->getMessage(),
-                );
-            }
-        }
     }
 }

@@ -169,10 +169,20 @@ class SnappPayGateway implements PaymentGateway, SupportsRefund
      */
     public function refund(string $identifier, int $amountToman): bool
     {
+        try {
+            $token = $this->token();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;   // not signed in, so nothing was asked
+        }
         $response = Http::acceptJson()->timeout(20)
-            ->withToken($this->token())
+            ->withToken($token)
             ->post(rtrim((string) $this->baseUrl, '/').'/api/online/payment/v1/revert', ['paymentToken' => $identifier])
             ->throw();
+        if ($response->json('successful') === null) {
+            throw new \UnexpectedValueException('SnappPay revert: an answer without a result');
+        }
 
         return (bool) $response->json('successful');
     }

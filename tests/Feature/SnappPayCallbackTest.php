@@ -247,7 +247,8 @@ class SnappPayCallbackTest extends TestCase
             $this->assertSame(Order::STATUS_PAID, $order->fresh()->status);
             $this->assertSame(Payment::STATUS_PAID, $order->payment->fresh()->status);
         }
-        $this->post(route('admin.orders.refund', $order))->assertSessionHas('success');
+        // The second got no clear answer, so it is asked again only by someone who looked in the panel.
+        $this->post(route('admin.orders.refund', $order), ['checked' => 'not_returned'])->assertSessionHas('success');
         $this->assertSame(Order::STATUS_CANCELED, $order->fresh()->status);
         $this->assertSame(Payment::STATUS_REFUNDED, $order->payment->fresh()->status);
         $this->post(route('admin.orders.refund', $order))->assertSessionHas('error');   // not a second time

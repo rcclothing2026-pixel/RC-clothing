@@ -257,4 +257,81 @@ class StoqsStockTruthTest extends TestCase
         $this->webhook('stock.changed', ['barcode' => '1001', 'new_stock' => 3]);
         $this->assertSame(3, $this->stock(), 'only a count was sent');
     }
+
+    public function test_a_withdrawn_colour_stays_away_when_the_other_comes_back(): void
+    {
+        $in = app(CatalogImporter::class);
+        $in->importProduct($this->colour(21, [211]));
+        $p = $in->importProduct($this->colour(22, [221]));
+        $this->webhook('product.unpublished', ['product_id' => 22]);
+        $in->importProduct($this->colour(21, [211], false));   // the last one is archived
+        $this->assertFalse((bool) $p->fresh()->is_active);
+        $in->importProduct($this->colour(22, [221]));
+        $this->assertTrue((bool) $p->fresh()->is_active);
+        $this->assertSame(['B221'], $this->live());
+
+        $in->importProduct($this->colour(21, [211]));
+        $this->assertSame(['B211', 'B221'], $this->live(), 'published again');
+    }
+
+    public function test_a_product_withdrawn_alone_does_not_return_with_a_new_colour(): void
+    {
+        $in = app(CatalogImporter::class);
+        $in->importProduct($this->colour(21, [211]));
+        $this->webhook('product.unpublished', ['product_id' => 21]);
+        $p = $in->importProduct($this->colour(22, [221]));
+        $this->assertTrue((bool) $p->fresh()->is_active);
+        $this->assertSame(['B221'], $this->live());
+
+        $this->webhook('product.unpublished', ['product_id' => 22]);
+        $this->assertFalse((bool) $p->fresh()->is_active);
+        $in->importProduct($this->colour(21, [211]));
+        $this->assertSame(['B211'], $this->live());
+    }
+
+    public function test_a_price_set_back_here_after_a_stoqs_change_is_sent(): void
+    {
+        $in = app(CatalogImporter::class);
+        $p = $in->importProduct($this->colour(21, [211]));
+        $text = $p->fresh()->stoqs_meta['p'][21]['base']['name'];
+        $this->webhook('price.changed', ['count' => 1, 'products' => [['base_price' => 700, 'price' => 700, 'sale_price' => null] + $this->colour(21, [211])]]);
+        $p = Product::find($p->id);
+        $this->assertSame(700, (int) $p->price);
+        $this->assertSame([700, $text], [(int) $p->stoqs_meta['p'][21]['base']['base_price'], $p->stoqs_meta['p'][21]['base']['name']]);
+
+        $sent = [];
+        Http::fake(function (Request $r) use (&$sent) {
+            $sent[] = $r->method().' '.$r->body();
+
+            return Http::response(['ok' => true, 'product' => []], 200);
+        });
+        $before = \App\Services\StockKeeping\StoqsContent::snapshot($p);
+        $p->update(['price' => 500]);
+        \App\Services\StockKeeping\StoqsContent::captureEdit($p, $before);
+        $this->assertNotEmpty(array_filter($sent, fn ($s) => str_starts_with($s, 'PATCH') && str_contains($s, '500')), implode("\n", $sent));
+    }
+
+    public function test_the_refusal_is_told_after_an_outage_too(): void
+    {
+        $down = true;
+        Http::fake(function () use (&$down) {
+            return $down ? throw new ConnectionException('down') : Http::response(['ok' => false, 'error' => ['code' => 'sku_not_found']], 422);
+        });
+        $told = 0;
+        $this->mock(TelegramNotifier::class)->shouldReceive('notifyAdmins')->andReturnUsing(function () use (&$told) {
+            return ++$told;
+        });
+        $sale = $this->saleRow($this->order($this->product()), 'pending');
+        $try = fn () => app(StockKeepingReporter::class)->deliver($sale->fresh());
+        for ($i = 0; $i < 3; $i++) {
+            $try();
+        }
+        $this->assertSame(0, $told);
+        $down = false;
+        Cache::flush();
+        for ($i = 0; $i < 9; $i++) {
+            $try();
+        }
+        $this->assertSame(1, $told);
+    }
 }

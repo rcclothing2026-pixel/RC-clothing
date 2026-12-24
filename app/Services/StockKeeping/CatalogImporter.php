@@ -129,7 +129,9 @@ class CatalogImporter
         if ($content && ! in_array('images', $pending, true)) {
             StoqsContent::pullImages($product, $data, $primary);
         }
-        if ($archived) {
+        if ($data['active'] ?? true) {
+            StoqsContent::cameBack($product, (int) $skId);
+        } else {
             StoqsContent::withdraw($product, (int) $skId);
         }
 
@@ -166,6 +168,7 @@ class CatalogImporter
         \App\Support\Outlet::apply($product, $price);
         $product->save();
         $this->applyVariantPrices($product, $data);
+        StoqsContent::rememberPrice($product, $data);
         $this->applyWindows($product);
 
         return $product;

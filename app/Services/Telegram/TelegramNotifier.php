@@ -1014,13 +1014,12 @@ class TelegramNotifier
         }
 
         if ($action === 'cancelok') {
-            $wasPaid = $order->isPaid();
-            if (\App\Services\StockKeeping\OrderCancel::claim($order, Order::STATUS_CANCELED) && $wasPaid) {
-                try {
-                    \App\Services\StockKeeping\OrderCancel::restock($order);
-                } catch (Throwable $e) {
-                    report($e);
-                }
+            \App\Services\StockKeeping\OrderCancel::move($order, Order::STATUS_CANCELED);
+            if ($order->status !== Order::STATUS_CANCELED) {
+                $this->api('answerCallbackQuery', ['callback_query_id' => $cb['id'], 'show_alert' => true,
+                    'text' => \App\Services\StockKeeping\OrderCancel::refusal($order, Order::STATUS_CANCELED)]);
+
+                return;
             }
             $this->api('answerCallbackQuery', ['callback_query_id' => $cb['id'], 'text' => 'سفارش لغو شد.']);
             if ($chatId && $messageId) {
@@ -1079,9 +1078,9 @@ class TelegramNotifier
             return;
         }
 
-        $wasPaid = $order->isPaid();
-        if (! \App\Services\StockKeeping\OrderCancel::claim($order, $status)) {
-            $this->api('answerCallbackQuery', ['callback_query_id' => $cb['id'], 'text' => 'وضعیت سفارش قبلاً همین شده است.']);
+        if (! \App\Services\StockKeeping\OrderCancel::move($order, $status)) {
+            $this->api('answerCallbackQuery', ['callback_query_id' => $cb['id'], 'show_alert' => true,
+                'text' => \App\Services\StockKeeping\OrderCancel::refusal($order, $status) ?: 'وضعیت سفارش قبلاً همین شده است.']);
 
             return;
         }
@@ -1090,15 +1089,6 @@ class TelegramNotifier
         if ($status === Order::STATUS_SHIPPED) {
             try {
                 app(SmsService::class)->notifyOrderShipped($order);
-            } catch (Throwable $e) {
-                report($e);
-            }
-        }
-
-        // Cancelling a paid order returns stock locally + to StoqS.
-        if ($status === Order::STATUS_CANCELED && $wasPaid) {
-            try {
-                \App\Services\StockKeeping\OrderCancel::restock($order);
             } catch (Throwable $e) {
                 report($e);
             }

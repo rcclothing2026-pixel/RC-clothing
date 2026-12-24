@@ -6,7 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\DiscountRule;
 use App\Models\IntegrationEvent;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Models\PaymentMethod;
 use App\Models\StockkeeepingLog;
+use App\Services\Payment\OrderRefund;
+use App\Services\Payment\PaymentGatewayFactory;
 use App\Services\StockKeeping\OrderCancel;
 use App\Services\StockKeeping\StockKeepingReporter;
 use App\Services\Telegram\TelegramNotifier;
@@ -45,23 +49,18 @@ class OrderController extends Controller
 
         // One by one: cancelling a paid order puts its stock back, here and at StoqS, exactly as on
         // the order's own page.
-        $changed = 0;
+        $changed = $final = 0;
         foreach (Order::whereIn('id', $data['ids'])->get() as $order) {
-            $wasPaid = $order->isPaid();
-            if (! OrderCancel::claim($order, $data['status'])) {
-                continue;
-            }
-            $changed++;
-            if ($data['status'] === Order::STATUS_CANCELED && $wasPaid) {
-                try {
-                    OrderCancel::restock($order);
-                } catch (\Throwable $e) {
-                    report($e);
-                }
+            if (OrderCancel::move($order, $data['status'])) {
+                $changed++;
+            } elseif (OrderCancel::refusal($order, $data['status']) !== '') {
+                $final++;
             }
         }
+        $fa = fn (int $n) => \App\Support\Money::toPersianDigits((string) $n);
 
-        return back()->with('success', \App\Support\Money::toPersianDigits((string) $changed).' سفارش به‌روزرسانی شد.');
+        return back()->with('success', $fa($changed).' سفارش به‌روزرسانی شد.'
+            .($final ? ' '.$fa($final).' سفارش تغییر نکرد (لغوشده با موجودی برگشته، یا هم‌زمان تغییرکرده).' : ''));
     }
 
     public function show(Order $order): View
@@ -137,9 +136,11 @@ class OrderController extends Controller
         ]);
 
         $oldStatus = $order->status;
-        $wasPaid = $order->isPaid();
-        if (! OrderCancel::claim($order, $data['status'])) {
-            return back()->with('success', 'وضعیت سفارش به‌روزرسانی شد.');   // already so, or someone else just did it
+        // Cancelling a paid (and reported) order also puts its stock back, here and at StoqS.
+        if (! OrderCancel::move($order, $data['status'])) {
+            $why = OrderCancel::refusal($order, $data['status']);
+
+            return $why === '' ? back()->with('success', 'وضعیت سفارش به‌روزرسانی شد.') : back()->with('error', $why);
         }
 
         if ($data['status'] === Order::STATUS_SHIPPED) {
@@ -148,12 +149,6 @@ class OrderController extends Controller
             } catch (\Throwable $e) {
                 report($e);
             }
-        }
-
-        // Cancelling a previously-paid (and reported) order returns the stock,
-        // locally and back to StoqS, reversing the recorded sale.
-        if ($data['status'] === Order::STATUS_CANCELED && $wasPaid) {
-            OrderCancel::restock($order);
         }
 
         if ($telegram->enabled() && $data['status'] !== $oldStatus) {
@@ -172,7 +167,9 @@ class OrderController extends Controller
         return back()->with('success', 'وضعیت سفارش به‌روزرسانی شد.');
     }
 
-    public function refund(Order $order, \App\Services\Payment\PaymentGatewayFactory $gateways, TelegramNotifier $telegram): RedirectResponse
+    private const REFUND_UNCLEAR = 'از درگاه پاسخ روشنی نرسید و معلوم نیست مبلغ برگشته است یا نه؛ سفارش تغییری نکرد. پنل درگاه را ببینید و نتیجه را در بخش «پرداخت» همین صفحه ثبت کنید.';
+
+    public function refund(Request $request, Order $order, PaymentGatewayFactory $gateways, TelegramNotifier $telegram): RedirectResponse
     {
         // One refund at a time: a second click must not ask the gateway to pay the customer again.
         $lock = \Illuminate\Support\Facades\Cache::lock('order:refund:'.$order->id, 120);
@@ -180,49 +177,53 @@ class OrderController extends Controller
             return back()->with('error', 'بازپرداخت این سفارش در حال انجام است؛ چند لحظه بعد دوباره بررسی کنید.');
         }
         try {
-            return $this->refundOnce($order->refresh(), $gateways, $telegram);
+            return $this->refundOnce($request, $order->refresh(), $gateways, $telegram);
         } finally {
             $lock->release();
         }
     }
 
-    private function refundOnce(Order $order, \App\Services\Payment\PaymentGatewayFactory $gateways, TelegramNotifier $telegram): RedirectResponse
+    private function refundOnce(Request $request, Order $order, PaymentGatewayFactory $gateways, TelegramNotifier $telegram): RedirectResponse
     {
-        if (! $order->isPaid()) {
-            return back()->with('error', 'فقط سفارش پرداخت‌شده قابل بازپرداخت است.');
+        if (! OrderRefund::possible($order)) {
+            return back()->with('error', $order->payment?->status === Payment::STATUS_REFUNDED
+                ? 'مبلغ این سفارش قبلاً بازگردانده شده است.' : 'فقط سفارش پرداخت‌شده قابل بازپرداخت است.');
         }
         $payment = $order->payment;
-        $gatewayMsg = 'بازپرداخت را در پنل درگاه به‌صورت دستی انجام دهید.';
+        // An earlier request got no clear answer: only someone who has looked in the gateway's own
+        // panel can say whether to ask again (not_returned) or just to record it (returned).
+        $unclear = OrderRefund::unclear($payment);
+        if ($unclear && ! in_array($request->input('checked'), ['returned', 'not_returned'], true)) {
+            return back()->with('error', self::REFUND_UNCLEAR);
+        }
 
+        // How to ask for the money back; null = this gateway has no refund of its own.
+        $ask = null;
         if ($payment && $payment->gateway && ! in_array($payment->gateway, ['gift', 'loyalty', 'free'], true) && $payment->authority) {
-            $method = \App\Models\PaymentMethod::where('key', $payment->gateway)->first();
-            if ($method) {
-                $gw = $gateways->make($method);
-                if ($gw instanceof \App\Services\Payment\SupportsRefund) {
-                    try {
-                        $ok = $gw->refund((string) $payment->authority, (int) $payment->amount);
-                    } catch (\Throwable $e) {
-                        report($e);
-                        $ok = false;
-                    }
-                    // Refused: the customer still has not been paid back, so the order stays paid.
-                    if (! $ok) {
-                        return back()->with('error', 'بازپرداخت در درگاه ناموفق بود؛ سفارش «پرداخت‌شده» باقی ماند. دوباره تلاش کنید، یا پس از بازپرداخت دستی در پنل درگاه، وضعیت سفارش را «لغو شده» کنید.');
-                    }
-                    $gatewayMsg = 'بازپرداخت در درگاه ثبت شد.';
-                }
+            $method = PaymentMethod::where('key', $payment->gateway)->first();
+            $gw = $method ? $gateways->make($method) : null;
+            if ($gw instanceof \App\Services\Payment\SupportsRefund) {
+                $ask = fn () => $gw->refund((string) $payment->authority, (int) $payment->amount);
             }
         }
 
-        $payment?->update([
-            'status' => \App\Models\Payment::STATUS_REFUNDED,
-            'meta' => array_merge((array) $payment->meta, ['refunded_at' => now()->toDateTimeString()]),
-        ]);
-        if (OrderCancel::claim($order, Order::STATUS_CANCELED)) {
-            OrderCancel::restock($order); // return stock locally + StoqS
+        $gatewayMsg = 'بازپرداخت را در پنل درگاه به‌صورت دستی انجام دهید.';
+        if ($unclear && $request->input('checked') === 'returned') {
+            $gatewayMsg = 'مبلغ پیش‌تر در درگاه برگشته بود.';
+        } elseif ($ask) {
+            $answer = OrderRefund::ask($payment, $ask);
+            if ($answer === 'unclear') {
+                return back()->with('error', self::REFUND_UNCLEAR);
+            }
+            // Refused: the customer has not been paid back, so nothing changes here.
+            if ($answer === 'refused') {
+                return back()->with('error', 'بازپرداخت در درگاه ناموفق بود؛ سفارش «پرداخت‌شده» باقی ماند. دوباره تلاش کنید، یا پس از بازپرداخت دستی در پنل درگاه، وضعیت سفارش را «لغو شده» کنید.');
+            }
+            $gatewayMsg = 'بازپرداخت در درگاه ثبت شد.';
         }
 
-        if ($telegram->enabled()) {
+        $cancelled = OrderCancel::refunded($order, $payment);
+        if ($cancelled && $telegram->enabled()) {
             try {
                 $telegram->notifyOrderCancelled($order);
             } catch (\Throwable $e) {
@@ -235,6 +236,6 @@ class OrderController extends Controller
             }
         }
 
-        return back()->with('success', 'سفارش بازپرداخت و لغو شد. '.$gatewayMsg);
+        return back()->with('success', ($cancelled ? 'سفارش بازپرداخت و لغو شد. ' : 'بازپرداخت این سفارش لغوشده ثبت شد. ').$gatewayMsg);
     }
 }
