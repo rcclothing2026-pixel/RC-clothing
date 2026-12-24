@@ -21,7 +21,7 @@ class CompareWithStoqs extends Command
     private const DAYS = 14;
 
     /** Lines of one kind in the message; the rest is a number. */
-    private const LINES = 15;
+    private const LINES = 10;
 
     protected $signature = 'stoqs:compare';
 
@@ -43,12 +43,15 @@ class CompareWithStoqs extends Command
             $parts[] = $this->part('لغو یا مرجوعی‌هایی که به StoqS نرسیده‌اند', $returns);
         }
         try {
-            if ($sizes = $this->stockDifferences($client)) {
-                // An order StoqS does not have is a difference too: a pull now would put its goods back on sale.
+            [$sizes, $gone] = $this->stockDifferences($client);
+            if ($sizes) {
+                // An order StoqS does not have is a difference too: a pull before it puts its goods back on sale.
                 $parts[] = $this->part('سایزهایی که موجودی سایت با StoqS فرق دارد', $sizes)
-                    .($orders || $returns
-                        ? "\nاول سفارش‌ها و لغوهای بالا را به StoqS برسانید، بعد «همگام‌سازی موجودی» را بزنید. اگر زودتر بزنید، کالای فروخته‌شده دوباره برای فروش باز می‌شود."
-                        : "\nبرای درست شدن، در بخش اتصال StoqS «همگام‌سازی موجودی» را بزنید.");
+                    ."\nاول ببینید همهٔ سفارش‌های پرداخت‌شده به StoqS رسیده باشند، بعد در بخش اتصال StoqS «همگام‌سازی موجودی» را بزنید. اگر زودتر بزنید، کالای فروخته‌شده دوباره برای فروش باز می‌شود.";
+            }
+            if ($gone) {
+                $parts[] = $this->part('سایزهایی که سایت می‌فروشد ولی در StoqS نیستند', $gone)
+                    ."\nمحصول را در StoqS ببینید؛ شاید سایز آن خاموش یا حذف شده باشد.";
             }
         } catch (\Throwable $e) {
             report($e);
@@ -91,7 +94,7 @@ class CompareWithStoqs extends Command
             ->map(fn (IntegrationEvent $e) => (string) ($e->payload['order_number'] ?? '#'.$e->id))->unique()->values()->all();
     }
 
-    /** @return list<string> */
+    /** @return array{0: list<string>, 1: list<string>} counts that differ, and sizes on sale here that StoqS does not list */
     private function stockDifferences(StockKeepingClient $client): array
     {
         $theirs = [];
@@ -104,22 +107,28 @@ class CompareWithStoqs extends Command
         if (! $theirs) {
             throw new \RuntimeException('StoqS returned no stock at all.');
         }
-        $out = [];
-        ProductVariant::with('product:id,name,stoqs_sync_mode')->whereNotNull('sku')
+        $out = $gone = [];
+        ProductVariant::with('product:id,name,stoqs_sync_mode,is_active,is_bundle')->whereNotNull('sku')
             ->where('updated_at', '<', now()->subMinutes(15))   // one that has just moved is still on its way
-            ->chunkById(500, function ($here) use ($theirs, &$out) {
+            ->chunkById(500, function ($here) use ($theirs, &$out, &$gone) {
                 foreach ($here as $v) {
-                    $there = $theirs[self::key((string) $v->sku)] ?? null;
-                    // Not in StoqS's list: only a size that came from there and is on sale here matters.
-                    $gone = $there === null && $v->stockkeeping_variant_id && $v->is_active && (int) $v->stock_qty > 0;
-                    if ($v->product?->stoqs_sync_mode === 'ignore' || ($there === null ? ! $gone : (int) $v->stock_qty === $there)) {
+                    $p = $v->product;
+                    if (! $p || $p->stoqs_sync_mode === 'ignore') {
                         continue;
                     }
-                    $out[] = Str::limit(trim($v->product?->name.' '.$v->size), 60)." ({$v->sku}): سایت {$v->stock_qty}، StoqS ".($there ?? 'ندارد');
+                    $there = $theirs[self::key((string) $v->sku)] ?? null;
+                    $line = Str::limit(trim($p->name.' '.$v->size), 60)." ({$v->sku}): سایت {$v->stock_qty}";
+                    if ($there !== null) {
+                        if ((int) $v->stock_qty !== $there) {
+                            $out[] = $line."، StoqS {$there}";
+                        }
+                    } elseif ($v->stockkeeping_variant_id && $v->is_active && $p->is_active && ! $p->is_bundle && (int) $v->stock_qty > 0) {
+                        $gone[] = $line;   // archived products and kits are never in StoqS's list; those are fine
+                    }
                 }
             });
 
-        return $out;
+        return [$out, $gone];
     }
 
     /** MySQL finds a barcode whatever its letter case or trailing blanks; an array key does not. */

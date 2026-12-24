@@ -110,11 +110,8 @@ class CompareWithStoqsTest extends TestCase
         $this->variantOf('300', 2);
         $this->stoqsHas([['barcode' => '300', 'stock' => 3]]);
         $this->artisan('stoqs:compare')->assertSuccessful();
-        $this->assertStringNotContainsString('اول سفارش‌ها', $this->told[0]);
-
-        $this->order('F-lost');   // its goods are why StoqS counts one more
-        $this->artisan('stoqs:compare')->assertSuccessful();
-        $this->assertStringContainsString('اول سفارش‌ها', $this->told[1]);
+        // an order not sent yet is why StoqS counts one more: it goes first, listed here or not
+        $this->assertStringContainsString('اول ببینید همهٔ سفارش‌های پرداخت‌شده به StoqS رسیده باشند', $this->told[0]);
     }
 
     public function test_letter_case_a_size_stoqs_lost_and_an_empty_answer(): void
@@ -123,11 +120,20 @@ class CompareWithStoqsTest extends TestCase
         $gone = $this->variantOf('gone-1', 2);
         $own = $this->variantOf('own-1', 2);      // the shop's own, never in StoqS
         ProductVariant::withoutTimestamps(fn () => $gone->forceFill(['stockkeeping_variant_id' => 77])->save());
+        // archived in StoqS: hidden here, its sizes stay as they were. A kit is never in the list either.
+        foreach (['hidden-1' => ['is_active' => false], 'kit-1' => ['is_bundle' => true]] as $sku => $is) {
+            $v = $this->variantOf($sku, 3);
+            ProductVariant::withoutTimestamps(fn () => $v->forceFill(['stockkeeping_variant_id' => 78])->save());
+            Product::whereKey($v->product_id)->update($is);
+        }
         $this->stoqsHas([['barcode' => 'AB-1 ', 'stock' => 4]]);
         $this->artisan('stoqs:compare')->assertSuccessful();
         $this->assertCount(1, $this->told);
-        $this->assertStringContainsString('(gone-1): سایت 2، StoqS ندارد', $this->told[0]);
-        $this->assertStringNotContainsString('ab-1', $this->told[0]);
+        $this->assertStringContainsString('در StoqS نیستند</b> (1)', $this->told[0]);
+        $this->assertStringContainsString('(gone-1): سایت 2', $this->told[0]);
+        foreach (['ab-1', 'hidden-1', 'kit-1', 'فرق دارد'] as $out) {
+            $this->assertStringNotContainsString($out, $this->told[0]);
+        }
         $this->assertStringNotContainsString($own->sku, $this->told[0]);
 
         $this->stoqsHas([]);
@@ -148,7 +154,7 @@ class CompareWithStoqsTest extends TestCase
         $this->stoqsHas($rows);
         $this->artisan('stoqs:compare')->assertSuccessful();
         $this->assertLessThan(4096, mb_strlen($this->told[0]));
-        $this->assertStringContainsString('و 25 مورد دیگر', $this->told[0]);
+        $this->assertStringContainsString('و 30 مورد دیگر', $this->told[0]);
     }
 
     public function test_orders_are_still_told_when_stoqs_does_not_answer(): void
