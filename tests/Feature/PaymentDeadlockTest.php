@@ -93,7 +93,9 @@ class PaymentDeadlockTest extends TestCase
                 throw new QueryException('mysql', 'update payments', [], new \PDOException('SQLSTATE[HY000]: MySQL server has gone away'));
             }
         });
+        $log = \Illuminate\Support\Facades\Log::spy();
         [$order] = $this->pay(50);
+        $log->shouldHaveReceived('critical')->once()->withArgs(fn ($m, $c) => $c['order'] === 'D-1' && $c['authority'] === 'TOK');
         $this->assertSame(['pending', 'pending'], [$order->status, $order->payment->status]);
         $this->assertSame([1, 1], [$this->verified, $this->alerts]);
     }

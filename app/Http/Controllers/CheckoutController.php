@@ -608,7 +608,8 @@ class CheckoutController extends Controller
                     'retry_url' => $payment->meta['retry_url'] ?? $retryUrl,
                 ])]);
             } catch (\PDOException $still) {
-                report($still);   // the database is still away: staff are told all the same
+                // The database is still away, and with it perhaps the managers' chat list: the log keeps the order too.
+                \Illuminate\Support\Facades\Log::critical('Payment taken but not written down', ['order' => $held->number, 'authority' => $identifier, 'error' => $still->getMessage()]);
             }
 
             return [$held, 'unknown', $alert('پرداخت ثبت نشد', $held, 'پول این سفارش دریافت شد ولی ثبت آن اینجا کامل نشد؛ وضعیت را در پنل درگاه بررسی کنید.')];
