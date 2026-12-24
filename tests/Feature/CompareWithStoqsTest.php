@@ -105,6 +105,52 @@ class CompareWithStoqsTest extends TestCase
         $this->assertSame(5, (int) $v->fresh()->stock_qty, 'the comparison changes no stock');
     }
 
+    public function test_the_advice_never_puts_sold_goods_back_on_sale(): void
+    {
+        $this->variantOf('300', 2);
+        $this->stoqsHas([['barcode' => '300', 'stock' => 3]]);
+        $this->artisan('stoqs:compare')->assertSuccessful();
+        $this->assertStringNotContainsString('اول سفارش‌ها', $this->told[0]);
+
+        $this->order('F-lost');   // its goods are why StoqS counts one more
+        $this->artisan('stoqs:compare')->assertSuccessful();
+        $this->assertStringContainsString('اول سفارش‌ها', $this->told[1]);
+    }
+
+    public function test_letter_case_a_size_stoqs_lost_and_an_empty_answer(): void
+    {
+        $this->variantOf('ab-1', 4);
+        $gone = $this->variantOf('gone-1', 2);
+        $own = $this->variantOf('own-1', 2);      // the shop's own, never in StoqS
+        ProductVariant::withoutTimestamps(fn () => $gone->forceFill(['stockkeeping_variant_id' => 77])->save());
+        $this->stoqsHas([['barcode' => 'AB-1 ', 'stock' => 4]]);
+        $this->artisan('stoqs:compare')->assertSuccessful();
+        $this->assertCount(1, $this->told);
+        $this->assertStringContainsString('(gone-1): سایت 2، StoqS ندارد', $this->told[0]);
+        $this->assertStringNotContainsString('ab-1', $this->told[0]);
+        $this->assertStringNotContainsString($own->sku, $this->told[0]);
+
+        $this->stoqsHas([]);
+        $this->artisan('stoqs:compare')->assertSuccessful();
+        $this->assertStringContainsString('موجودی مقایسه نشد', $this->told[1]);
+    }
+
+    public function test_a_long_list_fits_one_telegram_message(): void
+    {
+        $rows = [];
+        for ($i = 0; $i < 40; $i++) {
+            $sku = 'long-barcode-'.$i;
+            $this->variantOf($sku, 5);
+            Product::where('slug', 'p-'.$sku)->update(['name' => str_repeat('کاپشن بلند زمستانی ', 12)]);
+            $rows[] = ['barcode' => $sku, 'stock' => 1];
+            $this->order('ORDER-NUMBER-'.$i);
+        }
+        $this->stoqsHas($rows);
+        $this->artisan('stoqs:compare')->assertSuccessful();
+        $this->assertLessThan(4096, mb_strlen($this->told[0]));
+        $this->assertStringContainsString('و 25 مورد دیگر', $this->told[0]);
+    }
+
     public function test_orders_are_still_told_when_stoqs_does_not_answer(): void
     {
         $this->order('D-1');

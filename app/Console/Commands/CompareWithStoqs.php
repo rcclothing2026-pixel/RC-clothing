@@ -8,12 +8,13 @@ use App\Models\ProductVariant;
 use App\Services\StockKeeping\StockKeepingClient;
 use App\Services\Telegram\TelegramNotifier;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 
 /**
  * Daily look at both sides: paid orders StoqS does not have, cancels and returns it has not
  * taken, and sizes whose count here is not StoqS's. The ten-minute pull asks only for what has
  * changed, so a size that drifted for another reason stayed wrong unseen. Changes nothing:
- * the managers are told, and «همگام‌سازی کامل» or the order page puts it right.
+ * the managers are told, and the order page or «همگام‌سازی موجودی» puts it right.
  */
 class CompareWithStoqs extends Command
 {
@@ -43,12 +44,15 @@ class CompareWithStoqs extends Command
         }
         try {
             if ($sizes = $this->stockDifferences($client)) {
+                // An order StoqS does not have is a difference too: a pull now would put its goods back on sale.
                 $parts[] = $this->part('سایزهایی که موجودی سایت با StoqS فرق دارد', $sizes)
-                    ."\nبرای درست شدن، در بخش اتصال StoqS «همگام‌سازی کامل» را بزنید.";
+                    .($orders || $returns
+                        ? "\nاول سفارش‌ها و لغوهای بالا را به StoqS برسانید، بعد «همگام‌سازی موجودی» را بزنید. اگر زودتر بزنید، کالای فروخته‌شده دوباره برای فروش باز می‌شود."
+                        : "\nبرای درست شدن، در بخش اتصال StoqS «همگام‌سازی موجودی» را بزنید.");
             }
         } catch (\Throwable $e) {
             report($e);
-            $parts[] = '<b>موجودی مقایسه نشد:</b> StoqS پاسخ نداد.';
+            $parts[] = '<b>موجودی مقایسه نشد:</b> از StoqS پاسخ درستی نرسید.';
         }
 
         if (! $parts) {
@@ -94,23 +98,34 @@ class CompareWithStoqs extends Command
         foreach ($client->inventory(null) as $row) {
             $sku = (string) ($row['barcode'] ?? $row['sku'] ?? '');
             if ($sku !== '') {
-                $theirs[$sku] = max(0, (int) ($row['stock'] ?? 0));
+                $theirs[self::key($sku)] = max(0, (int) ($row['stock'] ?? 0));
             }
+        }
+        if (! $theirs) {
+            throw new \RuntimeException('StoqS returned no stock at all.');
         }
         $out = [];
-        foreach (array_chunk(array_map('strval', array_keys($theirs)), 500) as $skus) {
-            $here = ProductVariant::with('product:id,name,stoqs_sync_mode')->whereIn('sku', $skus)
-                ->where('updated_at', '<', now()->subMinutes(15))   // one that has just moved is still on its way
-                ->orderBy('id')->get();
-            foreach ($here as $v) {
-                if ($v->product?->stoqs_sync_mode === 'ignore' || (int) $v->stock_qty === $theirs[$v->sku]) {
-                    continue;
+        ProductVariant::with('product:id,name,stoqs_sync_mode')->whereNotNull('sku')
+            ->where('updated_at', '<', now()->subMinutes(15))   // one that has just moved is still on its way
+            ->chunkById(500, function ($here) use ($theirs, &$out) {
+                foreach ($here as $v) {
+                    $there = $theirs[self::key((string) $v->sku)] ?? null;
+                    // Not in StoqS's list: only a size that came from there and is on sale here matters.
+                    $gone = $there === null && $v->stockkeeping_variant_id && $v->is_active && (int) $v->stock_qty > 0;
+                    if ($v->product?->stoqs_sync_mode === 'ignore' || ($there === null ? ! $gone : (int) $v->stock_qty === $there)) {
+                        continue;
+                    }
+                    $out[] = Str::limit(trim($v->product?->name.' '.$v->size), 60)." ({$v->sku}): سایت {$v->stock_qty}، StoqS ".($there ?? 'ندارد');
                 }
-                $out[] = trim($v->product?->name.' '.$v->size)." ({$v->sku}): سایت {$v->stock_qty}، StoqS {$theirs[$v->sku]}";
-            }
-        }
+            });
 
         return $out;
+    }
+
+    /** MySQL finds a barcode whatever its letter case or trailing blanks; an array key does not. */
+    private static function key(string $sku): string
+    {
+        return mb_strtolower(trim($sku));
     }
 
     /** @param list<string> $lines */
