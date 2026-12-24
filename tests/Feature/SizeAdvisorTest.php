@@ -183,8 +183,9 @@ class SizeAdvisorTest extends TestCase
         $this->assertSame(3, SizeGuide::count());
         $tops = SizeGuide::where('name', 'like', '%Tops size guide')->firstOrFail();
         $bottoms = SizeGuide::where('name', 'like', '%trousers size guide')->firstOrFail();
-        $this->assertSame(['type' => 'top', 'rows' => [['size' => 'S'], ['size' => 'M'], ['size' => 'L'], ['size' => 'XL']]], $tops->chart);
+        $this->assertSame(['type' => 'top', 'rows' => [['size' => 'S'], ['size' => 'M'], ['size' => 'L'], ['size' => 'XL'], ['size' => 'XXL']]], $tops->chart);
         $this->assertSame('pants', $bottoms->chart['type']);
+        $this->assertSame(['S', 'M', 'L', 'XL', 'XXL'], array_column($bottoms->chartRows(), 'size'));
         $this->assertStringContainsString('106–110', $tops->content);
         $this->assertStringContainsString('112–116', $bottoms->content);
         foreach ([$tee, $jumper, $sleeves] as $product) {

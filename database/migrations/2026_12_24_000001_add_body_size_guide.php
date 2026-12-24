@@ -12,7 +12,11 @@ use Illuminate\Support\Facades\DB;
  */
 return new class extends Migration
 {
+    // A product needs two of these to get a guide.
     private const SIZES = ['S', 'M', 'L', 'XL'];
+
+    // The advisor also covers XXL (111-117 cm chest in the body table); the visible table stays as published.
+    private const CHART_SIZES = [...self::SIZES, 'XXL'];
 
     // Looked for in each category's slug and name. Bottoms are checked first.
     private const BOTTOMS = ['shorts', 'trousers', 'pants', 'skirt', 'شلوار', 'دامن'];
@@ -49,7 +53,7 @@ return new class extends Migration
 
         foreach (self::GUIDES as $type => $guide) {
             $id = DB::table('size_guides')->where('name', $guide['name'])->value('id') ?? DB::table('size_guides')->insertGetId($guide + [
-                'chart' => json_encode(['type' => $type, 'rows' => array_map(fn ($size) => ['size' => $size], self::SIZES)]),
+                'chart' => json_encode(['type' => $type, 'rows' => array_map(fn ($size) => ['size' => $size], self::CHART_SIZES)]),
                 'is_active' => true,
                 'created_at' => now(),
                 'updated_at' => now(),

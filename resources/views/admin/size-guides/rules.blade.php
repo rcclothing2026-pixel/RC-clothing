@@ -5,6 +5,8 @@
 @section('content')
     @php
         $input = 'w-full min-w-14 rounded-lg border border-brand-200 px-2 py-1.5 text-center text-sm';
+        // Narrow enough for six boxes and the size name on a 375px phone without sideways scrolling.
+        $cell = 'w-full min-w-10 rounded-lg border border-brand-200 px-0.5 py-1.5 text-center text-sm';
         $card = 'rounded-card bg-white p-4 ring-1 ring-brand-100 sm:p-6';
         $heading = 'text-sm font-semibold text-brand-800';
         $help = 'mt-1 text-xs leading-6 text-brand-500';
@@ -53,8 +55,8 @@
                                     <th class="px-1 text-start align-top text-xs font-semibold leading-9 text-brand-700" x-text="size" dir="ltr"></th>
                                     @foreach ($measures as $measure => $label)
                                         @foreach ([0, 1] as $end)
-                                            <td class="p-1 align-top">
-                                                <input type="text" dir="ltr" inputmode="numeric" class="{{ $input }}" :class="{ '!border-red-500': error(`rules.table.${size}.{{ $measure }}.{{ $end }}`) }"
+                                            <td class="p-0.5 align-top">
+                                                <input type="text" dir="ltr" inputmode="numeric" class="{{ $cell }}" :class="{ '!border-red-500': error(`rules.table.${size}.{{ $measure }}.{{ $end }}`) }"
                                                        :name="`rules[table][${size}][{{ $measure }}][{{ $end }}]`" x-model="form.table[size].{{ $measure }}[{{ $end }}]"
                                                        :aria-label="`{{ $label }} {{ $end ? 'تا' : 'از' }}، سایز ${size}`">
                                                 <p class="{{ $err }}" x-show="error(`rules.table.${size}.{{ $measure }}.{{ $end }}`)" x-text="error(`rules.table.${size}.{{ $measure }}.{{ $end }}`)"></p>
