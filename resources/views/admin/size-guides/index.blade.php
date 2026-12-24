@@ -5,7 +5,10 @@
 @section('content')
     <div class="mb-6 flex items-center justify-between">
         <h1 class="text-xl font-bold text-brand-900">راهنمای سایز</h1>
-        <a href="{{ route('admin.size-guides.create') }}" class="rounded-lg bg-brand-900 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800">+ راهنمای جدید</a>
+        <div class="flex items-center gap-4">
+            <a href="{{ route('admin.size-advisor-rules.edit') }}" class="text-sm text-accent-600 hover:underline">منطق پیشنهاد سایز</a>
+            <a href="{{ route('admin.size-guides.create') }}" class="rounded-lg bg-brand-900 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800">+ راهنمای جدید</a>
+        </div>
     </div>
 
     <div class="overflow-hidden rounded-card bg-white ring-1 ring-brand-100">

@@ -204,6 +204,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::resource('products', AdminProductController::class)->except('show');
     Route::resource('categories', AdminCategoryController::class)->except('show');
     Route::resource('collections', AdminCollectionController::class)->except('show');
+    Route::get('/size-advisor-rules', [\App\Http\Controllers\Admin\SizeAdvisorRulesController::class, 'edit'])->name('size-advisor-rules.edit');
+    Route::put('/size-advisor-rules', [\App\Http\Controllers\Admin\SizeAdvisorRulesController::class, 'update'])->name('size-advisor-rules.update');
     Route::resource('size-guides', AdminSizeGuideController::class)->except('show')->parameters(['size-guides' => 'sizeGuide']);
     Route::get('/discounts', [DiscountController::class, 'index'])->name('discounts.index');
     Route::resource('coupons', AdminCouponController::class)->except('show')->middleware(\App\Http\Middleware\StoqsPromotionsReadOnly::class);

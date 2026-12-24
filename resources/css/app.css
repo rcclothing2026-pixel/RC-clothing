@@ -474,3 +474,53 @@ html[dir="ltr"] .animate-marquee { animation-name: marquee-ltr; }
 .animate-float-slow {
     animation: float-slow 6s ease-in-out infinite;
 }
+
+/* ---------------------------------------------------------------------------
+   Size advisor: figure colours and motion. Transform and opacity only, nothing
+   loops, and all of it is off under prefers-reduced-motion.
+--------------------------------------------------------------------------- */
+.sa-figure {
+    --sa-skin: var(--color-brand-100);
+    --sa-cloth: var(--color-brand-600);
+    --sa-line: var(--color-brand-600);
+    --sa-accent: var(--color-accent-600);
+    --sa-paper: var(--color-brand-50);
+}
+.sa-stage { background: var(--color-brand-50); }
+.sa-nocm text, .sa-nocm [stroke-dasharray] { display: none; }
+.sa-seg { display: block; height: 3px; flex: 1; overflow: hidden; background: var(--color-brand-200); }
+.sa-seg i { display: block; height: 100%; background: var(--color-accent-600); transform: scaleX(0); transform-origin: left; }
+[dir='rtl'] .sa-seg i { transform-origin: right; }
+.sa-seg i.sa-full { transform: scaleX(1); }
+.sa-row { display: block; min-height: 2.75rem; }
+.sa-row[aria-pressed='true'] { background: var(--color-brand-50); box-shadow: inset 0 0 0 1px var(--color-brand-900); }
+.sa-badge { border: 1px solid var(--color-accent-600); color: var(--color-accent-600); font-size: 0.6875rem; font-weight: 500; padding-inline: 0.375rem; }
+.sa-track { position: relative; display: block; height: 3px; margin: 0.625rem 0.3125rem 0.25rem; background: var(--color-brand-200); }
+.sa-mover { position: absolute; inset: 0; transform: translateX(calc(var(--at) * 1%)); }
+[dir='rtl'] .sa-mover { transform: translateX(calc(var(--at) * -1%)); }
+.sa-dot { position: absolute; inset-inline-start: -5px; top: -3.5px; height: 10px; width: 10px; border-radius: 999px; background: var(--color-brand-400); }
+.sa-row[aria-pressed='true'] .sa-dot { background: var(--color-accent-600); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .sa-sheet { animation: sa-up 260ms ease-out; }
+    .sa-step { --sa-from: 18px; animation: sa-in 230ms ease-out; }
+    [dir='rtl'] .sa-step { --sa-from: -18px; }
+    .sa-back .sa-step { --sa-from: -18px; }
+    [dir='rtl'] .sa-back .sa-step { --sa-from: 18px; }
+    .sa-pop { animation: sa-pop 260ms ease-out; }
+    .sa-seg i { transition: transform 260ms ease-out; }
+    .sa-mover { transition: transform 320ms ease-out; }
+    @starting-style { .sa-mover { transform: translateX(calc(var(--at) * 0%)); } }
+    .sa-sheet button, [data-sizes] [data-size] { transition: transform 120ms ease-out, opacity 120ms ease-out; }
+    .sa-sheet button:active, [data-sizes] [data-size]:active { transform: scale(0.97); }
+    .sa-picked { position: relative; }
+    .sa-picked::after { content: ''; position: absolute; inset: -4px; border: 2px solid var(--color-accent-600); border-radius: 0.375rem; pointer-events: none; opacity: 0; animation: sa-ring 1400ms ease-out; }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 640px) {
+    .sa-sheet { animation: sa-grow 220ms ease-out; }
+}
+@keyframes sa-up { from { transform: translateY(24%); opacity: 0; } }
+@keyframes sa-grow { from { transform: scale(0.97); opacity: 0; } }
+@keyframes sa-in { from { transform: translateX(var(--sa-from)); opacity: 0; } }
+@keyframes sa-pop { from { transform: scale(0.82); opacity: 0; } }
+@keyframes sa-ring { 0% { opacity: 0; transform: scale(1.18); } 25% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }

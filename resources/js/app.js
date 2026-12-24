@@ -140,6 +140,23 @@ Alpine.directive('dialog', (el, { expression }, { effect, evaluateLater }) => {
 
 Alpine.start();
 
+// The size advisor and the admin chart grid load only on pages that have them, once the
+// browser is idle. Their markup waits in a <template> until the component is registered.
+const lazy = {
+    sizeAdvisor: () => import('./size-advisor'),
+    sizeChartForm: () => import('./size-chart-form'),
+    sizeRules: () => import('./size-rules-form'),
+};
+document.querySelectorAll('template[data-lazy]').forEach((template) => {
+    const load = async () => {
+        const { default: component } = await lazy[template.dataset.lazy]();
+        Alpine.data(template.dataset.lazy, component);
+        template.replaceWith(template.content);
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(load, { timeout: 1500 });
+    else setTimeout(load, 200);
+});
+
 /* ---------------------------------------------------------------------------
    Marquee scrollers — used by category_tiles and collection_scroller when
    the editor picks the «اسلایدر بی‌نهایت» layout. Auto-advances at the
@@ -641,7 +658,21 @@ function initPopups() {
         else localStorage.setItem(key(p.id), String(Date.now()));
     };
 
+    // Never on top of an open dialog (the size advisor, the cart): wait until it is closed.
+    const dialogOpen = () => [...document.querySelectorAll('[aria-modal="true"]')].some((d) => {
+        const r = d.getBoundingClientRect();
+        return r.width > 0 && r.right > 0 && r.left < window.innerWidth && getComputedStyle(d).visibility !== 'hidden';
+    });
+
     function show() {
+        if (dialogOpen()) {
+            const waiting = setInterval(() => {
+                if (dialogOpen()) return;
+                clearInterval(waiting);
+                setTimeout(show, 3000);
+            }, 500);
+            return;
+        }
         const overlay = document.createElement('div');
         overlay.className = 'popup-overlay';
         overlay.style.cssText = 'position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(40,40,40,.55);padding:16px;';

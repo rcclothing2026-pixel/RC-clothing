@@ -11,11 +11,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class SizeGuide extends Model
 {
-    protected $fillable = ['name', 'content', 'image_path', 'is_active'];
+    protected $fillable = ['name', 'content', 'chart', 'image_path', 'is_active'];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'chart' => 'array'];
+    }
+
+    /** Rows of either chart form: {type, rows} or a bare list (see readChart() in size-advisor-core.js). */
+    public function chartRows(): array
+    {
+        return $this->chart['rows'] ?? $this->chart ?? [];
     }
 
     public function products(): HasMany
