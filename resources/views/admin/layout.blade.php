@@ -74,6 +74,7 @@
                         ['admin.categories.index', 'دسته‌بندی‌ها'],
                         ['admin.collections.index', 'مجموعه‌ها'],
                         ['admin.size-guides.index', 'راهنمای سایز'],
+                        ['admin.size-advisor-rules.edit', 'منطق پیشنهاد سایز'],
                         ['admin.media.index', 'کتابخانه رسانه'],
                     ],
                     'مشتریان' => [

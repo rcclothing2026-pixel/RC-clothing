@@ -86,7 +86,6 @@ class SizeAdvisorTest extends TestCase
             'chart.0.inseam' => [['size' => 'M', 'waist_min' => '80', 'inseam' => '200']],
             'chart.0.insole' => [['size' => '42', 'insole' => '50']],
             'chart.0.size' => [['size' => '', 'width' => '61']],
-            'chart.1.width' => [['size' => 'M', 'width' => '61'], ['size' => 'L', 'length' => '70']],
             'chart' => [['size' => 'XXL', 'width' => '61'], ['size' => '2xl', 'width' => '62']],
         ];
 

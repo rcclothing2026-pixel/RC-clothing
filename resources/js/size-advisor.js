@@ -1,6 +1,6 @@
 // The «find my size» dialog. All wording comes from Blade (config.t), so both shops share this file.
 // The answers stay in localStorage on this device; nothing is sent anywhere.
-import { advise, adviseFromShoe, needs, readChart, shoeTable, toNumber } from './size-advisor-core.js';
+import { advise, adviseFromShoe, needs, readChart, readRules, shoeTable, toNumber } from './size-advisor-core.js';
 import { createFigure } from './size-advisor-figure.js';
 import { SHOE_BRANDS } from './size-shoe-brands.js';
 
@@ -39,13 +39,14 @@ function store(person) {
     } catch { /* private mode: the answers just are not remembered */ }
 }
 
-export default function sizeAdvisor({ chart, sizes, fa, t, brands = SHOE_BRANDS }) {
+export default function sizeAdvisor({ chart, sizes, fa, t, rules: saved = null, brands = SHOE_BRANDS }) {
+    const rules = readRules(saved); // the shop's own numbers, or the defaults
     let figure = null; // outside the reactive state: Alpine must not wrap the SVG nodes
     const type = readChart(chart).type;
     return {
         t,
         brands,
-        need: needs(chart, sizes),
+        need: needs(chart, sizes, rules),
         open: false,
         tab: 'advisor',
         step: 1,
@@ -96,7 +97,7 @@ export default function sizeAdvisor({ chart, sizes, fa, t, brands = SHOE_BRANDS 
         work() {
             // Never guess men or women for the shopper: the estimate would be wrong.
             if ((this.byShoe() || this.need?.ask === 'body') && !this.body) return null;
-            if (!this.byShoe()) return advise(chart, sizes, this.person());
+            if (!this.byShoe()) return advise(chart, sizes, this.person(), rules);
             // No rows and no cm: brands measure differently, so there is nothing to compare per size.
             const r = adviseFromShoe(chart, sizes, this.brands[this.brand], this.body, this.shoeSize);
             return r && { ...r, lead: 'foot', rows: [] };

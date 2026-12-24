@@ -89,10 +89,10 @@ class SizeGuideController extends Controller
         }
 
         $v = $request->validate([
-            'chart' => ['nullable', 'array', 'max:40', $this->uniqueSizes(...)],
+            'chart' => ['nullable', 'array', 'max:40', $this->uniqueSizes(...), $this->measuredOrLetters((string) $request->input('chart_type'))],
             'chart_type' => ['required_with:chart', Rule::in(['top', 'coat', 'dress', 'pants', 'height', 'shoes'])],
             'chart.*.size' => ['required', 'string', 'max:20'],
-            'chart.*.width' => ['nullable', 'numeric', 'between:20,100', 'required_without_all:chart.*.chest_min,chart.*.waist_min,chart.*.hip_min,chart.*.height_min,chart.*.foot_min,chart.*.insole'],
+            'chart.*.width' => ['nullable', 'numeric', 'between:20,100'],
             'chart.*.length' => ['nullable', 'numeric', 'between:20,120'],
             'chart.*.inseam' => ['nullable', 'numeric', 'between:30,120'],
             'chart.*.insole' => ['nullable', 'numeric', 'between:15,35'],
@@ -109,7 +109,6 @@ class SizeGuideController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ], [
             'chart.*.size.required' => 'برای هر ردیف اندازه‌ها، سایز را بنویسید.',
-            'chart.*.width.required_without_all' => 'هر ردیف عرض لباس یا دست‌کم یک اندازهٔ بدن لازم دارد.',
             'chart.*.width.between' => 'عرض لباس باید بین ۲۰ تا ۱۰۰ سانتی‌متر باشد.',
             'chart.*.length.between' => 'قد لباس باید بین ۲۰ تا ۱۲۰ سانتی‌متر باشد.',
             'chart.*.inseam.between' => 'داخل پا باید بین ۳۰ تا ۱۲۰ سانتی‌متر باشد.',
@@ -168,14 +167,37 @@ class SizeGuideController extends Controller
     {
         $seen = [];
         foreach ((array) $rows as $row) {
-            $key = preg_replace('/\s+/u', ' ', mb_strtoupper(trim((string) ($row['size'] ?? ''))));
-            $key = preg_replace('/^(SIZE|سایز|EUR?)\s*(?=\S)/u', '', $key);
-            $key = ['2XL' => 'XXL', '3XL' => 'XXXL', '4XL' => 'XXXXL', 'ONE SIZE' => 'FREE', 'FREE SIZE' => 'FREE'][$key] ?? $key;
+            $key = $this->sizeKey((string) ($row['size'] ?? ''));
             if ($key !== '' && isset($seen[$key])) {
                 $fail('سایز «'.$row['size'].'» تکراری است.');
             }
             $seen[$key] = true;
         }
+    }
+
+    private function sizeKey(string $size): string
+    {
+        $key = preg_replace('/\s+/u', ' ', mb_strtoupper(trim($size)));
+        $key = preg_replace('/^(SIZE|سایز|EUR?)\s*(?=\S)/u', '', $key);
+
+        return ['2XL' => 'XXL', '3XL' => 'XXXL', '4XL' => 'XXXXL', 'ONE SIZE' => 'FREE', 'FREE SIZE' => 'FREE'][$key] ?? $key;
+    }
+
+    /** A row without a single number is fine only where the shop's body table can fill it in. */
+    private function measuredOrLetters(string $type): \Closure
+    {
+        return function (string $attribute, mixed $rows, \Closure $fail) use ($type) {
+            foreach ((array) $rows as $row) {
+                if (array_filter(\Illuminate\Support\Arr::except((array) $row, 'size'), fn ($value) => $value !== null) !== []) {
+                    continue;
+                }
+                $letters = collect(preg_split('#\s*[/-]\s*#', $this->sizeKey((string) ($row['size'] ?? ''))))
+                    ->every(fn ($part) => in_array($this->sizeKey($part), ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', 'XXXXL'], true));
+                if (! $letters || ! in_array($type, ['top', 'coat', 'dress', 'pants'], true)) {
+                    $fail('ردیف «'.($row['size'] ?? '').'» عرض لباس یا دست‌کم یک اندازهٔ بدن لازم دارد. فقط سایزهای حرفی (S، M، L و مانند آن) در بالاتنه، کت، پیراهن و شلوار بدون عدد پذیرفته می‌شوند.');
+                }
+            }
+        };
     }
 
     /** Latin digits, null for blank cells, fully blank rows dropped, one number = a range of one. */

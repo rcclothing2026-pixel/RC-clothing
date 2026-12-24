@@ -40,7 +40,9 @@
             ? $product->images->map(fn ($i) => ['src' => $i->path, 'alt' => $i->alt ?: $product->name])->values()
             : collect([['src' => '/placeholder?w=900&h=1100', 'alt' => $product->name]]);
         $guide = $product->sizeGuide && $product->sizeGuide->is_active ? $product->sizeGuide : null;
-        $advisor = ($guide?->chartRows() ?? []) !== [] && $sizes->isNotEmpty() && ! $product->isExternal();
+        // Staff can change the advisor's numbers, or switch it off for the whole shop.
+        $advisorRules = \App\Models\Setting::get(\App\Http\Controllers\Admin\SizeAdvisorRulesController::KEY);
+        $advisor = data_get($advisorRules, 'enabled') !== false && ($guide?->chartRows() ?? []) !== [] && $sizes->isNotEmpty() && ! $product->isExternal();
         $policyPage = \App\Models\Page::query()->published()->where('slug', 'shipping-returns')->first();
         $policy = preg_replace('#<h1\b[^>]*>.*?</h1>#is', '', collect($policyPage?->blocks)->where('type', 'html')->pluck('data.html')->implode(''));
         $freeOver = (int) (\App\Models\ShippingMethod::where('is_active', true)->whereNotNull('free_over')->where('free_over', '>', 0)->min('free_over') ?? 0);

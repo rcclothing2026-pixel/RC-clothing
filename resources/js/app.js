@@ -145,6 +145,7 @@ Alpine.start();
 const lazy = {
     sizeAdvisor: () => import('./size-advisor'),
     sizeChartForm: () => import('./size-chart-form'),
+    sizeRules: () => import('./size-rules-form'),
 };
 document.querySelectorAll('template[data-lazy]').forEach((template) => {
     const load = async () => {

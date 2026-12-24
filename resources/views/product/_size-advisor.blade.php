@@ -3,6 +3,7 @@
     $fa = fn ($n) => \App\Support\Money::toPersianDigits((string) $n);
     $advisorConfig = [
         'chart' => $guide->chart,
+        'rules' => $advisorRules,
         'sizes' => $sizes->values(),
         'fa' => app()->getLocale() === 'fa',
         't' => [

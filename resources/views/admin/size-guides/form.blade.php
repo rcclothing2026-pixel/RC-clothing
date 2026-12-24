@@ -63,7 +63,7 @@
 
                     return $row;
                 })->all();
-            $chartSetup = ['rows' => $chartRows, 'type' => old('chart_type', $guide->chart['type'] ?? null)];
+            $chartSetup = ['rows' => $chartRows, 'type' => old('chart_type', $guide->chart['type'] ?? null), 'saved' => \App\Models\Setting::get(\App\Http\Controllers\Admin\SizeAdvisorRulesController::KEY)];
         @endphp
         <template data-lazy="sizeChartForm">
         <fieldset x-data="sizeChartForm({{ \Illuminate\Support\Js::from($chartSetup) }})">
