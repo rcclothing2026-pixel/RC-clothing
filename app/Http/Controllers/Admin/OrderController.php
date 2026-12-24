@@ -199,7 +199,8 @@ class OrderController extends Controller
         }
 
         // Already given back in the panel: nothing is asked, so the gateway need not be set up.
-        $returned = $look && $request->input('checked') === 'returned';
+        // Also from a page opened before the order changed: «returned» never sends the money again.
+        $returned = $request->input('checked') === 'returned';
 
         // How to ask for the money back; null = this gateway has no refund of its own.
         $ask = null;

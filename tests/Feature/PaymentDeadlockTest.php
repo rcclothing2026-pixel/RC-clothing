@@ -24,6 +24,8 @@ class PaymentDeadlockTest extends TestCase
 {
     private int $verified = 0;
 
+    private int $alerts = 0;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -44,7 +46,7 @@ class PaymentDeadlockTest extends TestCase
             },
             '*/payment/v1/settle' => Http::response(['successful' => true, 'response' => ['transactionId' => 'TX']]),
         ]);
-        $this->partialMock(TelegramNotifier::class, fn ($m) => $m->shouldReceive('notifyAdmins')->andReturn(1));
+        $this->partialMock(TelegramNotifier::class, fn ($m) => $m->shouldReceive('notifyAdmins')->andReturnUsing(fn () => ++$this->alerts));
         PaymentMethod::updateOrCreate(['key' => 'snapppay'], ['label' => 's', 'is_active' => true,
             'config' => ['base_url' => 'https://snap.test', 'client_id' => 'c', 'client_secret' => 's', 'username' => 'u', 'password' => 'p']]);
         $product = Product::create(['name' => 'کت', 'slug' => 'coat', 'price' => 1000, 'is_active' => true]);
@@ -81,5 +83,18 @@ class PaymentDeadlockTest extends TestCase
         $this->assertTrue($order->payment->meta['verify_unknown']);
         $this->assertStringContainsString('paymentToken=TOK', $order->payment->meta['retry_url'], 'the customer can ask again');
         $this->assertSame(1, $this->verified);
+        $this->assertSame(1, $this->alerts);
+    }
+
+    public function test_staff_are_told_even_when_the_note_cannot_be_written(): void
+    {
+        Payment::updating(function (Payment $p) {
+            if ($p->meta['verify_unknown'] ?? false) {
+                throw new QueryException('mysql', 'update payments', [], new \PDOException('SQLSTATE[HY000]: MySQL server has gone away'));
+            }
+        });
+        [$order] = $this->pay(50);
+        $this->assertSame(['pending', 'pending'], [$order->status, $order->payment->status]);
+        $this->assertSame([1, 1], [$this->verified, $this->alerts]);
     }
 }

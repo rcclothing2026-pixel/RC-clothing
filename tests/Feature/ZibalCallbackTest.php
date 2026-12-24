@@ -268,6 +268,25 @@ class ZibalCallbackTest extends TestCase
             ->assertOk()->assertDontSee(__('was not paid. No amount has been charged to your account.'));
     }
 
+    public function test_a_paid_order_cancelled_without_a_refund_is_never_shown_as_not_charged(): void
+    {
+        $order = $this->pendingOrder('1016');
+        $order->payment->update(['status' => Payment::STATUS_PAID]);
+        $order->update(['status' => Order::STATUS_CANCELED]);
+
+        $this->withoutVite()->actingAs($order->user)->get(route('checkout.failed', $order->number))
+            ->assertOk()->assertDontSee(__('was not paid. No amount has been charged to your account.'));
+    }
+
+    public function test_a_failed_order_with_an_unclear_verify_offers_to_check_again(): void
+    {
+        $order = $this->pendingOrder('1017');
+        $order->payment->update(['meta' => ['verify_unknown' => true, 'retry_url' => 'https://x.test/r']]);
+        $order->update(['status' => Order::STATUS_FAILED]);
+
+        $this->withoutVite()->actingAs($order->user)->get(route('checkout.failed', $order->number))->assertOk()->assertSee('https://x.test/r');
+    }
+
     public function test_closed_order_alert_goes_out_once_and_never_for_a_refund(): void
     {
         Http::fake();

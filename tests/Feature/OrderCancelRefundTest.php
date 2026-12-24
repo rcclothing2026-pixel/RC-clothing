@@ -147,12 +147,24 @@ class OrderCancelRefundTest extends TestCase
     {
         $o = $this->order();
         $asked = $this->gateway([fn () => throw new ConnectionException('timed out')]);
-        $this->refund($o, ['checked' => 'returned'])->assertSessionHas('error');   // nothing was unclear yet: it is asked
+        $this->refund($o)->assertSessionHas('error');
         $this->refund($o, ['checked' => 'returned'])->assertSessionHas('success');
 
         $this->assertCount(1, $asked);
         $this->assertSame(['canceled', 'refunded', 11], $this->state($o));
         $this->assertArrayNotHasKey('refund_unclear_at', $o->payment()->first()->meta);
+    }
+
+    public function test_returned_from_an_old_page_never_asks_the_gateway(): void
+    {
+        $o = $this->order();
+        $asked = $this->gateway([fn () => throw new ConnectionException('timed out'), Http::response(['successful' => false]), Http::response(['successful' => true])]);
+        $this->refund($o);
+        $this->refund($o, ['checked' => 'not_returned'])->assertSessionHas('error');   // refused: no longer unclear
+        $this->refund($o, ['checked' => 'returned'])->assertSessionHas('success');     // a page opened before that
+
+        $this->assertCount(2, $asked);
+        $this->assertSame(['canceled', 'refunded', 11], $this->state($o));
     }
 
     public function test_an_order_cancelled_first_can_still_be_refunded_and_its_stock_returns_once(): void

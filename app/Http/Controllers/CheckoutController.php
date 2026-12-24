@@ -440,7 +440,7 @@ class CheckoutController extends Controller
 
         $identifier = $gateway->callbackIdentifier($request);
         // The gateway too: another gateway's token that happens to match must not hit this payment.
-        $seen = $identifier ? Payment::where('gateway', $method->key)->where('authority', $identifier)->first(['id', 'updated_at']) : null;
+        $seen = $identifier ? Payment::where('gateway', $method->key)->where('authority', $identifier)->first(['id', 'order_id', 'updated_at']) : null;
         if (! $seen) {
             return redirect()->route('home')->with('error', 'تراکنش یافت نشد.');
         }
@@ -448,11 +448,12 @@ class CheckoutController extends Controller
         // One callback at a time per payment: a refresh or a second hit waits on the row
         // lock, then sees the order paid, so the order is never finalized twice (coupons,
         // gift card and stock counted twice). Verify runs under the lock for that reason.
-        $alert = $taken = null;
+        $alert = $taken = $held = null;
         try {
-            [$order, $outcome] = DB::transaction(function () use ($gateway, $method, $request, $identifier, $seen, &$alert, &$taken) {
+            [$order, $outcome] = DB::transaction(function () use ($gateway, $method, $request, $identifier, $seen, &$alert, &$taken, &$held) {
+                // The order first, as a cancel and a refund do: the other way round the two can block each other.
+                $held = $order = Order::whereKey($seen->order_id)->lockForUpdate()->first();
                 $payment = Payment::where('gateway', $method->key)->where('authority', $identifier)->lockForUpdate()->first();
-                $order = Order::whereKey($payment->order_id)->lockForUpdate()->first();
 
                 if ($order->isPaid()) {
                     return [$order, 'already'];
@@ -549,7 +550,7 @@ class CheckoutController extends Controller
             // The gateway has taken the money and the database gave way (a deadlock): write it down
             // again without asking the gateway, which may refuse a second verify.
             report($e);
-            [$order, $outcome, $alert] = $this->recordTaken($method->key, (string) $identifier, $taken, $request->fullUrl());
+            [$order, $outcome, $alert] = $this->recordTaken($held, $method->key, (string) $identifier, $taken, $request->fullUrl());
         }
 
         if ($alert) {
@@ -578,14 +579,14 @@ class CheckoutController extends Controller
     }
 
     /** @return array{0: Order, 1: string, 2: ?string} order, outcome, admin alert */
-    private function recordTaken(string $gateway, string $identifier, array $verify, string $retryUrl): array
+    private function recordTaken(Order $held, string $gateway, string $identifier, array $verify, string $retryUrl): array
     {
         $find = fn () => Payment::where('gateway', $gateway)->where('authority', $identifier);
         $alert = fn (string $title, Order $order, string $text) => '<b>'.$title."</b>\nسفارش ".e($order->number).' — کد پیگیری '.e($identifier)."\n".$text;
         try {
-            return DB::transaction(function () use ($find, $verify, $alert) {
+            return DB::transaction(function () use ($held, $find, $verify, $alert) {
+                $order = Order::whereKey($held->getKey())->lockForUpdate()->first();
                 $payment = $find()->lockForUpdate()->first();
-                $order = Order::whereKey($payment->order_id)->lockForUpdate()->first();
                 if ($order->isPaid()) {
                     return [$order, 'already', null];
                 }
@@ -599,14 +600,18 @@ class CheckoutController extends Controller
             }, 3);
         } catch (\PDOException $e) {
             report($e);
-            $payment = $find()->first();
-            $payment->update(['meta' => array_merge((array) $payment->meta, [
-                'verify_unknown' => true,
-                'verify_error' => $e->getMessage(),
-                'retry_url' => $payment->meta['retry_url'] ?? $retryUrl,
-            ])]);
+            try {
+                $payment = $find()->first();
+                $payment->update(['meta' => array_merge((array) $payment->meta, [
+                    'verify_unknown' => true,
+                    'verify_error' => $e->getMessage(),
+                    'retry_url' => $payment->meta['retry_url'] ?? $retryUrl,
+                ])]);
+            } catch (\PDOException $still) {
+                report($still);   // the database is still away: staff are told all the same
+            }
 
-            return [$payment->order, 'unknown', $alert('پرداخت ثبت نشد', $payment->order, 'پول این سفارش دریافت شد ولی ثبت آن اینجا کامل نشد؛ وضعیت را در پنل درگاه بررسی کنید.')];
+            return [$held, 'unknown', $alert('پرداخت ثبت نشد', $held, 'پول این سفارش دریافت شد ولی ثبت آن اینجا کامل نشد؛ وضعیت را در پنل درگاه بررسی کنید.')];
         }
     }
 
@@ -691,14 +696,16 @@ class CheckoutController extends Controller
     {
         abort_unless($order->user_id === auth()->id(), 403);
 
-        // A verify with no clear answer leaves the order pending: offer to check again.
+        // A verify with no clear answer leaves the order open: offer to check again. A paid order
+        // that was cancelled and not yet refunded is not «nothing was charged» either.
         $payment = $order->payment;
-        $retryUrl = $order->status === Order::STATUS_PENDING && ($payment?->meta['verify_unknown'] ?? false)
-            ? ($payment->meta['retry_url'] ?? null) : null;
-
         $unclear = (bool) ($payment?->meta['verify_unknown'] ?? false);
 
-        return view('checkout.failed', ['order' => $order, 'retryUrl' => $retryUrl, 'unclear' => $unclear]);
+        return view('checkout.failed', [
+            'order' => $order,
+            'retryUrl' => $unclear && in_array($order->status, [Order::STATUS_PENDING, Order::STATUS_FAILED], true) ? ($payment->meta['retry_url'] ?? null) : null,
+            'unclear' => $unclear || $payment?->status === Payment::STATUS_PAID,
+        ]);
     }
 
     public function cities(string $province): \Illuminate\Http\JsonResponse
