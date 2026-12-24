@@ -198,9 +198,12 @@ class OrderController extends Controller
                 : 'برگشت مبلغ این سفارش لغوشده اینجا ثبت نشده است. پنل درگاه را ببینید و نتیجه را در بخش «پرداخت» همین صفحه ثبت کنید.');
         }
 
+        // Already given back in the panel: nothing is asked, so the gateway need not be set up.
+        $returned = $look && $request->input('checked') === 'returned';
+
         // How to ask for the money back; null = this gateway has no refund of its own.
         $ask = null;
-        if ($payment && $payment->gateway && ! in_array($payment->gateway, ['gift', 'loyalty', 'free'], true) && $payment->authority) {
+        if (! $returned && $payment && $payment->gateway && ! in_array($payment->gateway, ['gift', 'loyalty', 'free'], true) && $payment->authority) {
             $method = PaymentMethod::where('key', $payment->gateway)->first();
             $gw = $method ? $gateways->make($method) : null;
             if ($gw instanceof \App\Services\Payment\SupportsRefund) {
@@ -209,7 +212,7 @@ class OrderController extends Controller
         }
 
         $gatewayMsg = 'بازپرداخت را در پنل درگاه به‌صورت دستی انجام دهید.';
-        if ($look && $request->input('checked') === 'returned') {
+        if ($returned) {
             $gatewayMsg = 'مبلغ پیش‌تر در درگاه برگشته بود.';
         } elseif ($ask) {
             $answer = OrderRefund::ask($payment, $ask);

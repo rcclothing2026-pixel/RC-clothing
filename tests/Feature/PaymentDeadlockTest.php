@@ -79,6 +79,7 @@ class PaymentDeadlockTest extends TestCase
         [$order, $size] = $this->pay(50);
         $this->assertSame(['pending', 'pending', 5], [$order->status, $order->payment->status, (int) $size->stock_qty]);
         $this->assertTrue($order->payment->meta['verify_unknown']);
+        $this->assertStringContainsString('paymentToken=TOK', $order->payment->meta['retry_url'], 'the customer can ask again');
         $this->assertSame(1, $this->verified);
     }
 }

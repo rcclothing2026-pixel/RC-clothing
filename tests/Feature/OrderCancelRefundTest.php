@@ -270,4 +270,27 @@ class OrderCancelRefundTest extends TestCase
         $this->assertNotSame('', OrderCancel::refusal($o, 'processing'));
         $this->assertSame('shipped', $o->fresh()->status);
     }
+
+    public function test_money_already_returned_is_recorded_without_the_gateway_being_set_up(): void
+    {
+        $o = $this->order();
+        $asked = $this->gateway([]);
+        $this->setStatus($o, 'canceled');
+        PaymentMethod::query()->update(['config' => []]);
+        $this->refund($o, ['checked' => 'returned'])->assertSessionHas('success');
+        $this->assertSame(['canceled', 'refunded', 11], $this->state($o));
+        $this->assertCount(0, $asked);
+    }
+
+    public function test_a_return_on_an_order_only_marked_paid_by_hand_adds_no_stock(): void
+    {
+        $o = $this->order();
+        $this->gateway([]);
+        $o->update(['paid_at' => null]);
+        $it = $o->items()->first();
+        $ret = \App\Models\ReturnRequest::create(['order_id' => $o->id, 'status' => 'requested', 'reason' => 't',
+            'items' => [['product_variant_id' => $it->product_variant_id, 'sku' => $it->sku, 'quantity' => 1, 'name' => 'x']]]);
+        $this->assertTrue(\App\Services\StockKeeping\OrderCancel::receive($ret));
+        $this->assertSame(10, $this->state($o)[2]);
+    }
 }

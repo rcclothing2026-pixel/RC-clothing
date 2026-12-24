@@ -300,7 +300,7 @@ class StoqsKitsTest extends TestCase
     private function order(Product $kit, int $qty = 2): Order
     {
         $v = $this->placeholder($kit);
-        $o = Order::create(['number' => 'T-'.uniqid(), 'status' => 'paid', 'subtotal' => 3_000_000, 'shipping_cost' => 0, 'discount' => 0, 'total' => 3_000_000,
+        $o = Order::create(['number' => 'T-'.uniqid(), 'status' => 'paid', 'paid_at' => now(), 'subtotal' => 3_000_000, 'shipping_cost' => 0, 'discount' => 0, 'total' => 3_000_000,
             'customer_name' => 'x', 'customer_phone' => '09120000000']);
         OrderItem::create(['order_id' => $o->id, 'product_id' => $kit->id, 'product_variant_id' => $v->id, 'name' => $kit->name, 'size' => '—',
             'sku' => $v->sku, 'stockkeeping_variant_id' => $v->stockkeeping_variant_id, 'unit_price' => 1_500_000, 'quantity' => $qty, 'line_total' => 1_500_000 * $qty]);
@@ -391,7 +391,7 @@ class StoqsKitsTest extends TestCase
         $this->actingAs($admin)->patch(route('admin.orders.status', $this->order($own)), ['status' => 'canceled'])->assertRedirect();
         $linkedOrder = $this->order($this->kit, 1);
         $this->actingAs($admin)->patch(route('admin.orders.status', $linkedOrder), ['status' => 'canceled'])->assertRedirect();
-        $plain = Order::create(['number' => 'T-plain', 'status' => 'paid', 'subtotal' => 1, 'shipping_cost' => 0, 'discount' => 0, 'total' => 1, 'customer_name' => 'x', 'customer_phone' => '09120000000']);
+        $plain = Order::create(['number' => 'T-plain', 'status' => 'paid', 'paid_at' => now(), 'subtotal' => 1, 'shipping_cost' => 0, 'discount' => 0, 'total' => 1, 'customer_name' => 'x', 'customer_phone' => '09120000000']);
         $av = $this->a->variants()->first();
         OrderItem::create(['order_id' => $plain->id, 'product_id' => $this->a->id, 'product_variant_id' => $av->id, 'name' => 'الف', 'size' => 'M', 'sku' => '1001',
             'stockkeeping_variant_id' => 11, 'unit_price' => 1, 'quantity' => 3, 'line_total' => 3]);

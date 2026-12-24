@@ -123,7 +123,8 @@ class OrderCancel
                     $variant = ! empty($it['product_variant_id']) ? ProductVariant::with('product')->find($it['product_variant_id']) : null;
                     $pieces[] = [$variant, (int) ($it['quantity'] ?? 0), $it['stockkeeping_variant_id'] ?? null, $it['sku'] ?? null];
                 }
-                $lines = self::putBack($pieces, $order?->number);
+                // As in putOrderBack(): an order only marked «paid» by hand took nothing from this shop's count.
+                $lines = self::putBack($pieces, $order?->number, ! $order || $order->paid_at !== null);
             }
 
             return $won;

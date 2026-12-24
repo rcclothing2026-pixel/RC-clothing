@@ -27,7 +27,7 @@ class ReturnRestockTest extends TestCase
         $before = $variant->stock_qty;
 
         $order = Order::create([
-            'number' => 'CH-T-1', 'status' => 'delivered', 'subtotal' => 1,
+            'number' => 'CH-T-1', 'status' => 'delivered', 'paid_at' => now(), 'subtotal' => 1,
             'shipping_cost' => 0, 'discount' => 0, 'total' => 1,
             'customer_name' => 'ت', 'customer_phone' => '09120000000',
         ]);

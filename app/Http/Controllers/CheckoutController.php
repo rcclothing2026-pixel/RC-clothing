@@ -549,7 +549,7 @@ class CheckoutController extends Controller
             // The gateway has taken the money and the database gave way (a deadlock): write it down
             // again without asking the gateway, which may refuse a second verify.
             report($e);
-            [$order, $outcome, $alert] = $this->recordTaken($method->key, (string) $identifier, $taken);
+            [$order, $outcome, $alert] = $this->recordTaken($method->key, (string) $identifier, $taken, $request->fullUrl());
         }
 
         if ($alert) {
@@ -578,7 +578,7 @@ class CheckoutController extends Controller
     }
 
     /** @return array{0: Order, 1: string, 2: ?string} order, outcome, admin alert */
-    private function recordTaken(string $gateway, string $identifier, array $verify): array
+    private function recordTaken(string $gateway, string $identifier, array $verify, string $retryUrl): array
     {
         $find = fn () => Payment::where('gateway', $gateway)->where('authority', $identifier);
         $alert = fn (string $title, Order $order, string $text) => '<b>'.$title."</b>\nسفارش ".e($order->number).' — کد پیگیری '.e($identifier)."\n".$text;
@@ -600,7 +600,11 @@ class CheckoutController extends Controller
         } catch (\PDOException $e) {
             report($e);
             $payment = $find()->first();
-            $payment->update(['meta' => array_merge((array) $payment->meta, ['verify_unknown' => true, 'verify_error' => $e->getMessage()])]);
+            $payment->update(['meta' => array_merge((array) $payment->meta, [
+                'verify_unknown' => true,
+                'verify_error' => $e->getMessage(),
+                'retry_url' => $payment->meta['retry_url'] ?? $retryUrl,
+            ])]);
 
             return [$payment->order, 'unknown', $alert('پرداخت ثبت نشد', $payment->order, 'پول این سفارش دریافت شد ولی ثبت آن اینجا کامل نشد؛ وضعیت را در پنل درگاه بررسی کنید.')];
         }
