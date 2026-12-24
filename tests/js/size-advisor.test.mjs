@@ -153,6 +153,21 @@ test('sizes without measurements are never called larger or smaller than the las
         assert.equal(c.result.status, 'too_big');
         return c.reason();
     };
-    assert.match(big(['S', 'M', 'L']), /\[partial_too_big\]/);
+    assert.match(big(['S', 'M', '5XL']), /\[partial_too_big\]/);
+    assert.match(big(['S', 'M', 'L']), /\[too_big\]/); // L follows the body table
     assert.match(big(['S', 'M']), /\[too_big\]/);
+});
+
+test('the product page shows «your size» only when that size fits', () => {
+    const chart = { type: 'top', rows: [{ size: 'S', chest: [88, 92] }, { size: 'M', chest: [94, 98] }] };
+    const told = [];
+    const { CustomEvent } = globalThis;
+    globalThis.CustomEvent = class { constructor(type, { detail }) { told.push(detail.mine); } };
+    const c = make(chart);
+    for (const chest of ['96', '93', '130', '70']) {
+        Object.assign(c, { height: '180', weight: '80', body: 'male', chest });
+        c.announce(c.work());
+    }
+    globalThis.CustomEvent = CustomEvent;
+    assert.deepEqual(told, ['M', 'M', null, null]);
 });

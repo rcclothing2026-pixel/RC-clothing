@@ -152,7 +152,8 @@ export function readChart(chart) {
  * Rows for sizes this product really sells, smallest first, or [] when the chart cannot
  * give advice. `fits[measure]` is the body range each size suits; every returned row has
  * the same measures, so sizes are compared like for like.
- * A chart with a chosen type may hold letter sizes alone: those follow the shop's body table.
+ * A chart with a chosen type may hold letter sizes alone: those follow the shop's body table,
+ * and so do sizes on sale that the chart leaves out (`unlisted`).
  */
 export function usableRows(chart, productSizes, rules = DEFAULT_RULES) {
     if (!rules.enabled) return [];
@@ -190,9 +191,26 @@ export function usableRows(chart, productSizes, rules = DEFAULT_RULES) {
     if (!kept.length || (kept.length === 1 && !range(kept[0][lead]))) return [];
 
     const shared = measures.filter((m) => kept.every((r) => r.fits[m]));
-    return kept
+    return [...kept, ...unlistedRows(kept, sold, shared, lead, rules)]
         .map((r) => ({ ...r, type, lead, fits: Object.fromEntries(shared.map((m) => [m, r.fits[m]])) }))
         .sort((a, b) => middle(a.fits[lead]) - middle(b.fits[lead]));
+}
+
+/**
+ * Rows for letter sizes on sale that the chart leaves out, so nobody is sent to the next size that
+ * happens to be listed. They follow the body table, moved as far as the nearest listed size is from
+ * it: a garment that is cut small is cut small in every size.
+ */
+function unlistedRows(rows, sold, measures, lead, rules) {
+    const at = (key, m) => named(key, m, rules);
+    const known = rows.filter((r) => measures.every((m) => at(r.key, m)));
+    if (!known.length) return [];
+    return [...sold].filter(([key]) => !rows.some((r) => r.key === key) && measures.every((m) => at(key, m))).map(([key, size]) => {
+        const gap = (r) => Math.abs(middle(at(r.key, lead)) - middle(at(key, lead)));
+        const near = known.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+        const moved = (m) => at(key, m).map((v) => v + near.fits[m][1] - at(near.key, m)[1]);
+        return { key, size, unlisted: true, fits: Object.fromEntries(measures.map((m) => [m, moved(m)])) };
+    });
 }
 
 /**
@@ -239,10 +257,11 @@ export function advise(chart, productSizes, person, rules = DEFAULT_RULES) {
 
     const leg = !rule.inseam ? null : inside(p.inseam, LIMITS.inseam) ? p.inseam : inside(p.height, LIMITS.height) ? p.height * INSEAM : null;
     // Tall people need the length a size up brings. Cropped cuts (under 55 cm) are meant to be short.
-    const long = rule.length && lead === 'chest' && known && rows.every((r) => r.length >= 55);
+    const listed = rows.filter((r) => !r.unlisted);
+    const long = rule.length && lead === 'chest' && known && listed.every((r) => r.length >= 55);
     const tall = long ? (rules.height * Math.max(-15, Math.min(15, p.height - REF_HEIGHT))) / 10 : 0;
     const fit = { snug: -1, loose: 1 }[p.fit] ?? 0;
-    const girth = 'chest' in body && rows.every((r) => inside(r.width, WIDTH)) ? suitedGirth(rows) : null;
+    const girth = 'chest' in body && listed.every((r) => inside(r.width, WIDTH)) ? suitedGirth(listed) : null;
     const scored = rows.map((r) => {
         let cost = 0;
         let weights = 0;
@@ -261,7 +280,7 @@ export function advise(chart, productSizes, person, rules = DEFAULT_RULES) {
             weights += weight;
             if (m === lead) slack = SCALE[lead] * distance(want);
             // With the garment's width known, say how it really hangs, not how far off the table it is.
-            rooms[m] = Math.round((m === 'chest' && girth ? 2 * r.width - girth(want) : distance(want)) * 10) / 10;
+            rooms[m] = Math.round((m === 'chest' && girth && !r.unlisted ? 2 * r.width - girth(want) : distance(want)) * 10) / 10;
         }
         cost /= weights;
         // Trousers can be hemmed but not let down, so only legs that are too short count.

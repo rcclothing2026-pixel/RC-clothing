@@ -2,8 +2,8 @@
     <h3 x-ref="step1_foot" tabindex="-1" class="{{ $heading }}">{{ __('Your foot length') }}</h3>
     {{-- The second way shows only when brand tables exist. --}}
     <div x-show="hasBrands()" role="group" aria-label="{{ __('How to find your size') }}" class="mt-3 flex gap-2">
-        <button type="button" class="chip flex-1" :aria-pressed="footMode === 'cm'" @click="footMode = 'cm'; error = ''">{{ __('I know my foot length') }}</button>
-        <button type="button" class="chip flex-1" :aria-pressed="footMode === 'shoe'" @click="footMode = 'shoe'; error = ''">{{ __('I know my size in another shoe') }}</button>
+        <button type="button" class="chip min-w-0 flex-1 !whitespace-normal" :aria-pressed="footMode === 'cm'" @click="footMode = 'cm'; error = ''">{{ __('I know my foot length') }}</button>
+        <button type="button" class="chip min-w-0 flex-1 !whitespace-normal" :aria-pressed="footMode === 'shoe'" @click="footMode = 'shoe'; error = ''">{{ __('I know my size in another shoe') }}</button>
     </div>
     <div x-show="footMode === 'cm'">
         <label for="advisor-foot" class="mt-3 block text-meta text-brand-700">{{ __('Foot length') }} <span class="text-brand-500">{{ __('(cm)') }}</span></label>

@@ -71,9 +71,10 @@ export default function sizeAdvisor({ chart, sizes, fa, t, rules: saved = null, 
             this.$nextTick(() => this.announce(person && this.work()));
         },
         announce(result) {
-            // A one-size item has no «your size» to remember.
+            // A one-size item has no «your size», and a size that may be too tight or too loose is not shown without that warning.
+            const fits = sizes.length > 1 && ['good', 'between'].includes(result?.status);
             window.dispatchEvent(new CustomEvent('size-advisor-state', {
-                detail: { usable: !!this.need, mine: sizes.length > 1 && result ? result.size : null },
+                detail: { usable: !!this.need, mine: fits ? result.size : null },
             }));
         },
         fill(person) {

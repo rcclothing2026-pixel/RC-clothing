@@ -273,8 +273,8 @@ test('a garment cut too small for its label is suggested a size up', () => {
 });
 
 test('room says how the garment hangs, not how far off the table it is', () => {
-    const room = (c, chest) => Object.fromEntries(advise(c, ALL, man(175, 75, { chest })).rows.map((r) => [r.size, r.room]));
-    assert.deepEqual(room(TEE, 102), { M: -2, L: 0, XL: 2, XXL: 4 }); // sizes 1 cm wider each: hardly any difference
+    const room = (c, chest, sold = sizesOf(c)) => Object.fromEntries(advise(c, sold, man(175, 75, { chest })).rows.map((r) => [r.size, r.room]));
+    assert.deepEqual(room(TEE, 102, ALL), { S: -9, M: -2, L: 0, XL: 2, XXL: 4 }); // sizes 1 cm wider each: hardly any difference
     assert.deepEqual(room(HOODIE, 102), { M: -6, L: 0, XL: 6 });
     assert.deepEqual(room(HOODIE, 90), { M: 6, L: 12, XL: 18 });
     assert.deepEqual(room(HOODIE, 112), { M: -16, L: -10, XL: -4 });
@@ -327,9 +327,31 @@ test('slash decimals, spelled-out ranges and Arabic letters are read', () => {
     assert.equal(advise(foot, ['41', '42', '42.5', '43'], { foot: 26.5 }).size, '42');
 });
 
+test('a letter size the chart leaves out follows the body table', () => {
+    const pick = (c, sold, p) => { const a = advise(c, sold, p); return [a.size, a.status]; };
+    // TEE_B is printed from M up while the product also sells S.
+    assert.deepEqual(pick(TEE_B, ALL, woman(165, 60)), ['S', 'good']);
+    assert.deepEqual(pick(TEE_B, ALL, woman(160, 55)), ['S', 'good']);
+    assert.deepEqual(pick(TEE_B, ALL.slice(1), woman(165, 60)), ['M', 'good']); // S not sold
+    assert.equal(advise(HOODIE, ['M', 'L', 'XL', 'XXL'], man(180, 100, { chest: 114 })).size, 'XXL');
+    for (const chest of [96, 102, 108, 114]) assert.equal(advise(TEE_B, ALL, man(175, 75, { chest })).size, advise(TEE_B, ALL.slice(1), man(175, 75, { chest })).size);
+    // The extra row has no length or width, and must not switch off what the listed rows say.
+    assert.deepEqual([165, 175, 195].map((h) => advise(TEE_B, ALL, man(h, 75, { chest: 98.2 })).size), ['M', 'M', 'L']);
+    // Cut small: S is as small for its name as M is.
+    const small = rows({ M: [48, 66], L: [51, 68], XL: [54, 70] });
+    assert.deepEqual(usableRows(small, ALL)[0].fits.chest, [80, 86]);
+    assert.equal(advise(small, ALL, man(175, 75, { chest: 90 })).size, 'M');
+    // Trousers get waist and hip; charts by body height and names the table does not know get nothing.
+    const pants = { type: 'pants', rows: [{ size: 'M', waist: [77, 83], hip: [99, 105] }, { size: 'L', waist: [83, 89], hip: [105, 111] }] };
+    assert.deepEqual(usableRows(pants, ['S', 'M', 'L'])[0].fits, { waist: [71, 77], hip: [93, 99] });
+    const tall = { type: 'height', rows: [{ size: 'M', height: [165, 175] }, { size: 'L', height: [175, 185] }] };
+    assert.deepEqual(sizesOf(usableRows(tall, ['S', 'M', 'L'])), ['M', 'L']);
+    assert.deepEqual(sizesOf(usableRows(TEE, ['M', 'L', '40'])), ['M', 'L']);
+});
+
 test('advice says when the chart misses sizes that are on sale', () => {
     assert.equal(advise(HOODIE, ['M', 'L', 'XL'], man(180, 120)).complete, true);
-    assert.equal(advise(HOODIE, ['M', 'L', 'XL', 'XXL'], man(180, 120)).complete, false);
+    assert.equal(advise(HOODIE, ['M', 'L', 'XL', '5XL'], man(180, 120)).complete, false);
     assert.equal(adviseFromShoe(NOX, [...EU, '46'], SHOE_BRANDS.asics, 'male', '42').complete, NOX.filter((r) => [...EU, '46'].includes(r.size)).length === EU.length + 1);
 });
 

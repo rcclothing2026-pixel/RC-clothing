@@ -35,7 +35,7 @@
             @endif
         @endif
         @if ($head->email)
-            <a href="mailto:{{ $head->email }}?subject={{ urlencode('پاسخ به پیام شما — راکت کلاب') }}" class="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 font-medium text-brand-700 ring-1 ring-brand-200 hover:bg-brand-100" dir="ltr">✉️ {{ $head->email }}</a>
+            <a href="mailto:{{ $head->email }}?subject={{ urlencode('پاسخ به پیام شما — راکت کلاب') }}" class="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 font-medium text-brand-700 ring-1 ring-brand-200 hover:bg-brand-100" dir="ltr">{{ $head->email }}</a>
         @endif
     </div>
 
