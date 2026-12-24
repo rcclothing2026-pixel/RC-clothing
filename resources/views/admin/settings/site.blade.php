@@ -17,7 +17,7 @@
         <div class="grid gap-4 sm:grid-cols-2">
             <div>
                 <label class="mb-1 block text-sm font-medium text-brand-700">نام فروشگاه</label>
-                <input type="text" name="site_store_name" value="{{ $val('site.store_name', 'چیاکو') }}" class="w-full rounded-lg border border-brand-200 px-3 py-2 text-sm">
+                <input type="text" name="site_store_name" value="{{ $val('site.store_name', 'راکت کلاب') }}" class="w-full rounded-lg border border-brand-200 px-3 py-2 text-sm">
             </div>
             <div>
                 <label class="mb-1 block text-sm font-medium text-brand-700">شعار</label>
@@ -61,7 +61,7 @@
         <div>
             <label class="mb-1 block text-sm font-medium text-brand-700">جملهٔ پایانی فوتر (متن کوتاه ادیتوریال)</label>
             <textarea name="site_footer_statement" rows="2"
-                      placeholder="چیاکو، برندی ایرانی با ریشه در طراحی مدرن و سنتی‌های دست‌ساز. لباس‌هایی برای امروز."
+                      placeholder="راکت کلاب، برندی ایرانی با ریشه در طراحی مدرن و سنتی‌های دست‌ساز. لباس‌هایی برای امروز."
                       class="w-full rounded-lg border border-brand-200 px-3 py-2 text-sm leading-7">{{ $val('site.footer_statement') }}</textarea>
             <p class="mt-1 text-xs text-brand-400">یک یا دو جمله که در فوتر تیره نمایش داده می‌شود.</p>
         </div>

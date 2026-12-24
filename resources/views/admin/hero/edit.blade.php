@@ -38,7 +38,7 @@
     <div style="display:flex;align-items:center;gap:14px;">
       <svg width="30" viewBox="0 0 56 44" fill="none" stroke="#CC3333" stroke-width="2.8" stroke-linejoin="miter"><path d="M5 39 V31 H13 V23 H21 V13 H27 M51 39 V31 H43 V23 H35 V13 H29 M27 13 H29 M24 39 V30 H32 V39"></path></svg>
       <div>
-        <div style="font-weight:600;font-size:17px;">چیاکو</div>
+        <div style="font-weight:600;font-size:17px;">راکت کلاب</div>
         <div style="font-size:12px;color:#b6abae;margin-top:-2px;">مدیریت بنر هیرو</div>
       </div>
     </div>

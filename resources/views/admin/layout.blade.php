@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'پنل مدیریت') | چیاکو</title>
+    <title>@yield('title', 'پنل مدیریت') | راکت کلاب</title>
 
     {{-- Favicon: SVG for modern browsers, ICO fallback, Apple touch icon. --}}
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
@@ -24,7 +24,7 @@
         <button type="button" id="admin-menu-btn" aria-label="منو" class="grid h-9 w-9 place-items-center rounded-lg text-brand-700 ring-1 ring-brand-200">
             <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <span class="text-base font-bold text-brand-800">چیاکو <span class="text-xs font-normal text-brand-400">مدیریت</span></span>
+        <span class="text-base font-bold text-brand-800">راکت کلاب <span class="text-xs font-normal text-brand-400">مدیریت</span></span>
         <a href="{{ route('home') }}" class="text-xs text-brand-400">سایت</a>
     </div>
 
@@ -55,7 +55,7 @@
                :class="nav ? '' : 'lg:hidden'"
                class="fixed inset-y-0 right-0 z-50 w-64 shrink-0 translate-x-full overflow-y-auto border-l border-brand-100 bg-white p-5 transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0">
             <div class="mb-2 flex items-center justify-between">
-                <a href="{{ route('home') }}" class="block text-xl font-bold text-brand-800">چیاکو <span class="text-xs font-normal text-brand-400">مدیریت</span></a>
+                <a href="{{ route('home') }}" class="block text-xl font-bold text-brand-800">راکت کلاب <span class="text-xs font-normal text-brand-400">مدیریت</span></a>
                 <button type="button" id="admin-menu-close" class="text-brand-400 lg:hidden" aria-label="بستن">✕</button>
                 <button type="button" @click="nav = false" class="hidden text-brand-400 hover:text-brand-700 lg:block" aria-label="جمع کردن نوار کناری" title="جمع کردن">←</button>
             </div>
