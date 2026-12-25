@@ -217,17 +217,21 @@ class ShopController extends Controller
      */
     private function searchProductIds(string $term, int $limit = 60): \Illuminate\Support\Collection
     {
-        try {
-            return Product::search($term)->take($limit)->keys();
-        } catch (\Throwable $e) {
-            report($e);
-
-            return Product::query()
-                ->where(fn ($w) => $w->where('name', 'like', "%{$term}%")
-                    ->orWhere('summary', 'like', "%{$term}%")
-                    ->orWhereHas('variants', fn ($v) => $v->where('sku', 'like', "%{$term}%")))
-                ->limit($limit)
-                ->pluck('id');
+        // Scout's «database» engine takes the keys of toSearchableArray() for columns, and category_ids
+        // and variants are not: without a search server the shop's own search below is the one that works.
+        if (config('scout.driver') !== 'database') {
+            try {
+                return Product::search($term)->take($limit)->keys();
+            } catch (\Throwable $e) {
+                report($e);
+            }
         }
+
+        return Product::query()
+            ->where(fn ($w) => $w->where('name', 'like', "%{$term}%")
+                ->orWhere('summary', 'like', "%{$term}%")
+                ->orWhereHas('variants', fn ($v) => $v->where('sku', 'like', "%{$term}%")))
+            ->limit($limit)
+            ->pluck('id');
     }
 }
