@@ -28,7 +28,7 @@ class ShopNameInMessagesTest extends TestCase
         foreach ([new OrderConfirmation($order), new AbandonedCartEmail($cart), new WelcomeEmail($subscriber)] as $mail) {
             $this->assertStringContainsString('راکت کلاب', $mail->envelope()->subject);
             $html = $mail->render();
-            $this->assertDoesNotMatchRegularExpression('/چیاکو|chiia?co/iu', $mail->envelope()->subject.$html, $mail::class);
+            $this->assertDoesNotMatchRegularExpression('/چیاکو|chii?aco/iu', $mail->envelope()->subject.$html, $mail::class);
         }
     }
 
