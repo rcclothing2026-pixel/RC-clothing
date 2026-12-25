@@ -28,6 +28,13 @@ return new class extends Migration
                     $code = 'http_'.$m[1];
                 } elseif ($row->type === 'sale.returned' && $row->status === 'dead') {
                     $code = preg_match('/^([a-z_]{1,60}):/', $error, $m) ? $m[1] : 'refused';
+                } elseif (preg_match('/^HTTP 4(?!01|08|25|29)\d\d ([a-z_]{1,60}):/', $error, $m)) {
+                    $code = $m[1];   // written by this version, before a rollback
+                } elseif ($row->type === 'sale.created' && $row->attempts >= 100 && $row->created_at < now()->subDays(14)->toDateTimeString()
+                    && preg_match('/cURL error|Circuit is open|status code (408|425|429|5\d\d)/', $error)) {
+                    // Hundreds of tries over weeks: only its last one met an outage. A person decides, so it is told.
+                    $code = 'refused';
+                    $row->attempts = 0;
                 } else {
                     return;
                 }

@@ -171,6 +171,7 @@ class IntegrationController extends Controller
         // An old sale StoqS refused would take today's stock: each is sent from its own row, never with all.
         [$old, $events] = IntegrationEvent::whereIn('status', ['pending', 'failed', 'blocked', 'dead'])->get()
             ->partition(fn (IntegrationEvent $e) => StoqsRefusals::waitsForPerson($e));
+        $old->each(fn (IntegrationEvent $e) => $e->update(['status' => 'dead']));   // stopped, as its next turn would do
         $oldNote = $old->isEmpty() ? '' : ' '.\App\Support\Money::toPersianDigits((string) $old->count())
             .' سفارش قدیمی فرستاده نشد؛ اگر باید ثبت شوند، هرکدام را از ردیف خودش بفرستید.';
         $before = $events->count();
@@ -179,7 +180,7 @@ class IntegrationController extends Controller
         }
 
         foreach ($events as $e) {
-            $attrs = ['status' => 'pending', 'available_at' => now(), 'attempts' => 0, 'refusal' => null];
+            $attrs = ['status' => 'pending', 'available_at' => now(), 'attempts' => 0];
             if ($e->type === IntegrationEvent::TYPE_SALE_CREATED && ! empty($e->payload['order_number'])) {
                 $order = Order::where('number', $e->payload['order_number'])->first();
                 if ($order) {

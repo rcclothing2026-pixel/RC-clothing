@@ -53,6 +53,28 @@ class StoqsRefusals
         return is_string($code) && $code !== '' ? Str::limit($code, 60, '') : 'http_'.$status;
     }
 
+    /**
+     * Keep StoqS's «no» with the row. A lost connection leaves the last answer as it is, and «not now»
+     * (closed month, subscription) never hides that StoqS refused this very order. An order that was
+     * only told as «goes by itself later» and is then refused for itself is told again.
+     */
+    public static function record(IntegrationEvent $event, Throwable $e): void
+    {
+        $code = self::code($e);
+        $before = (string) $event->refusal;
+        if ($code === null || ($before !== '' && ! self::notTheOrder($before) && self::notTheOrder($code))) {
+            return;
+        }
+        $again = $before !== '' && self::notTheOrder($before) && ! self::notTheOrder($code);
+        try {
+            $event->update(['refusal' => $code] + ($again ? ['refusal_told_at' => null] : []));
+        } catch (Throwable $t) {
+            // New code before its migration: the queue goes on as it did, without the mark.
+            $event->syncOriginal();
+            report($t);
+        }
+    }
+
     /** What is kept with the row. Laravel cuts StoqS's answer after 120 characters, often before the reason. */
     public static function text(Throwable $e): string
     {
@@ -92,6 +114,7 @@ class StoqsRefusals
             'forbidden_scope', 'ip_not_allowed', 'location_not_allowed' => 'این سایت در StoqS اجازهٔ این کار را ندارد',
             'bad_price', 'price_out_of_band' => 'StoqS قیمت را نپذیرفت',
             'bad_discount', 'discount_exceeds_line' => 'StoqS تخفیف را نپذیرفت',
+            'refused' => 'StoqS نپذیرفت',
             default => 'StoqS نپذیرفت: '.$code,
         };
     }
@@ -122,7 +145,7 @@ class StoqsRefusals
     {
         $shown = $rows->take(self::LINES);
         $groups = $shown->groupBy(fn (IntegrationEvent $e) => match (true) {
-            $e->type === IntegrationEvent::TYPE_SALE_RETURNED => 'return',
+            $e->type === IntegrationEvent::TYPE_SALE_RETURNED => $e->status !== 'dead' && self::notTheOrder($e->refusal) ? 'closed' : 'return',
             in_array($e->refusal, self::NO_STOCK, true) => 'stock',
             in_array($e->refusal, self::NOT_LINKED, true) => 'link',
             self::notTheOrder($e->refusal) => 'closed',
@@ -131,7 +154,7 @@ class StoqsRefusals
         $texts = [
             'stock' => ['موجودی کافی نیست', 'اگر کالا فرستاده شده، موجودی را در StoqS درست کنید و سفارش را از صفحهٔ خودش دوباره بفرستید.'],
             'link' => ['کالا به StoqS وصل نیست', 'کالا را در StoqS بسازید یا وصل کنید، بعد سفارش را از صفحهٔ خودش دوباره بفرستید.'],
-            'closed' => ['فعلاً StoqS سفارشی از این سایت نمی‌گیرد', 'اشتراک، ماه جاری و دسترسی این سایت را در StoqS بررسی کنید. این سفارش‌ها بعد از آن خودکار فرستاده می‌شوند.'],
+            'closed' => ['فعلاً StoqS از این سایت چیزی ثبت نمی‌کند', 'اشتراک، ماه جاری و دسترسی این سایت را در StoqS بررسی کنید. این موارد بعد از آن خودکار فرستاده می‌شوند.'],
             'other' => ['دلیل دیگر', 'صفحهٔ سفارش را ببینید.'],
             'return' => ['لغو یا مرجوعی ثبت نشد', 'موجودی این کالاها را در StoqS بررسی کنید.'],
         ];

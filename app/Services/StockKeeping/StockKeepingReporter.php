@@ -424,16 +424,17 @@ class StockKeepingReporter
             // after a few tries it is asked once a day instead of every half hour, and the managers
             // are told (StoqsRefusals::tell). A return it refuses for good stops («dead»), still listed
             // on the StoqS screen.
-            $refusal = StoqsRefusals::code($e);
+            $refused = StoqsRefusals::code($e) !== null;
             $dead = $dead || $e instanceof StoqsRefused;
             $event->update([
                 'status' => $dead ? 'dead' : ($blocked ? 'blocked' : 'failed'),
                 'attempts' => $attempts,
                 'last_error' => mb_substr(StoqsRefusals::text($e), 0, 2000),
                 // Exponential backoff, capped at ~30 min.
-                'available_at' => $refusal !== null && $attempts >= self::REFUSALS_BEFORE_DAILY
+                'available_at' => $refused && $attempts >= self::REFUSALS_BEFORE_DAILY
                     ? now()->addDay() : now()->addSeconds(min(1800, 30 * (2 ** min($attempts, 10)))),
-            ] + ($refusal !== null ? ['refusal' => $refusal] : []));   // a lost connection leaves StoqS's last answer
+            ]);
+            StoqsRefusals::record($event, $e);
             if (! $blocked) {
                 Log::warning('[stock-keeping] event delivery failed', [
                     'event_id' => $event->id, 'type' => $event->type, 'error' => $e->getMessage(),

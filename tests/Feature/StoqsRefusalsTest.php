@@ -6,7 +6,6 @@ use App\Models\IntegrationEvent;
 use App\Models\Order;
 use App\Models\Setting;
 use App\Models\User;
-use App\Services\StockKeeping\StockKeepingReporter;
 use App\Services\Telegram\TelegramNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -209,6 +208,83 @@ class StoqsRefusalsTest extends TestCase
         $this->assertSame('dead', $sale->fresh()->status);
     }
 
+    public function test_a_closed_month_first_and_a_real_no_later_is_told_again(): void
+    {
+        $sale = $this->sale();
+        $this->answer = [400, 'month_closed', 'x'];
+        $this->job(3);
+        $this->assertStringContainsString('خودکار فرستاده می‌شوند', $this->told[0]);
+        $this->travel(5)->days();
+        $this->answer = [409, 'out_of_stock', 'Item #1: only 0 left, requested 1'];
+        $this->job(2);
+        $this->assertCount(2, $this->told);
+        $this->assertStringContainsString('موجودی کافی نیست', $this->told[1]);
+        $this->assertSame('dead', $sale->fresh()->status);
+        $this->travel(1)->days();
+        $this->job(2);
+        $this->assertCount(2, $this->told);
+    }
+
+    public function test_a_closed_month_does_not_hide_that_the_order_was_refused(): void
+    {
+        $sale = $this->sale();
+        $this->job(3);
+        $this->answer = [400, 'month_closed', 'x'];
+        $this->job();
+        $this->assertSame('out_of_stock', $sale->fresh()->refusal);
+        $this->travel(10)->days();
+        $this->answer = [200, '', ''];
+        $before = $this->asked;
+        $this->job();
+        $this->assertSame([$before, 'dead'], [$this->asked, $sale->fresh()->status]);
+    }
+
+    public function test_the_queue_goes_on_before_the_migration_has_run(): void
+    {
+        $first = $this->sale('A-1');
+        $second = $this->sale('A-2');
+        $migration = require database_path('migrations/2026_12_25_000000_add_refusal_to_integration_events.php');
+        $migration->down();
+        $this->job();
+        $this->assertSame([1, 1], [(int) $first->fresh()->attempts, (int) $second->fresh()->attempts]);
+        $this->assertSame('failed', $first->fresh()->status);
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->post(route('admin.orders.resend-stoqs', 'A-1'))->assertRedirect();
+        $this->post(route('admin.settings.integration.retry-outbox'))->assertRedirect();
+        $migration->up();
+    }
+
+    public function test_all_stops_the_old_ones_and_says_what_it_did(): void
+    {
+        $old = $this->sale('OLD-2');
+        $this->job(3);
+        $this->travel(4)->days();
+        $new = $this->sale('NEW-2');
+        $this->answer = [200, '', ''];
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->post(route('admin.settings.integration.retry-outbox'))
+            ->assertSessionHas('success', fn ($m) => str_contains($m, '0 در صف') || str_contains($m, '۰ در صف'));
+        $this->assertSame(['dead', 'sent'], [$old->fresh()->status, $new->fresh()->status]);
+    }
+
+    public function test_a_cancel_in_a_closed_month_goes_when_the_month_is_open(): void
+    {
+        $client = $this->mock(\App\Services\StockKeeping\StockKeepingClient::class)->shouldIgnoreMissing([]);
+        $open = false;
+        $client->shouldReceive('returnSale')->andReturnUsing(function () use (&$open) {
+            return $open ? ['ok' => true] : ['ok' => false, 'error' => ['code' => 'month_closed', 'message' => 'closed']];
+        });
+        $row = $this->sale('C-1', 0, ['type' => IntegrationEvent::TYPE_SALE_RETURNED,
+            'payload' => ['sale_ref' => 'C-1', 'return_id' => 'CANCEL-C-1', 'kind' => 'full', 'reason' => 'cancel', 'order_number' => 'C-1']]);
+        $this->job(3);
+        $this->assertSame('failed', $row->fresh()->status);
+        $this->assertStringContainsString('ماه جاری در StoqS بسته است', $this->told[0]);
+        $this->travel(9)->days();
+        $open = true;
+        $this->job();
+        $this->assertSame('sent', $row->fresh()->status);
+    }
+
     public function test_the_migration_keeps_old_refusals_quiet_and_stopped(): void
     {
         $cut = "HTTP request returned status code 409:\n".'{"ok":false,"error":{"code":"out_of_stock","message":"Item #1: only 0 left, requested 1","variant_id":227,"available":0} (truncated...)';
@@ -218,6 +294,9 @@ class StoqsRefusalsTest extends TestCase
             'html' => $this->sale('M-3', 9, ['status' => 'failed', 'attempts' => 9, 'last_error' => 'HTTP request returned status code 403: <html>']),
             'line' => $this->sale('M-4', 9, ['status' => 'failed', 'attempts' => 9, 'last_error' => 'cURL error 28: timed out']),
             'limit' => $this->sale('M-5', 9, ['status' => 'failed', 'attempts' => 9, 'last_error' => "HTTP request returned status code 429:\n".'{"error":{"code":"rate_limited"}}']),
+            'outage' => $this->sale('M-7', 150, ['status' => 'failed', 'attempts' => 900, 'last_error' => 'cURL error 28: timed out']),
+            'key' => $this->sale('M-8', 150, ['status' => 'failed', 'attempts' => 900, 'last_error' => 'HTTP request returned status code 401: x']),
+            'again' => $this->sale('M-9', 9, ['status' => 'failed', 'attempts' => 9, 'last_error' => 'HTTP 409 out_of_stock: Item #1: x']),
             'return' => $this->sale('M-6', 9, ['type' => IntegrationEvent::TYPE_SALE_RETURNED, 'status' => 'dead', 'attempts' => 1, 'last_error' => 'over_return: x']),
         ];
         $migration = require database_path('migrations/2026_12_25_000000_add_refusal_to_integration_events.php');
@@ -226,7 +305,8 @@ class StoqsRefusalsTest extends TestCase
         $migration->up();
         $got = array_map(fn ($e) => [($r = DB::table('integration_events')->find($e->id))->refusal, $r->refusal_told_at !== null], $rows);
         $this->assertSame(['told' => ['out_of_stock', true], 'new' => ['out_of_stock', false], 'html' => ['http_403', true],
-            'line' => [null, false], 'limit' => [null, false], 'return' => ['over_return', true]], $got);
+            'line' => [null, false], 'limit' => [null, false], 'outage' => ['refused', false], 'key' => [null, false],
+            'again' => ['out_of_stock', true], 'return' => ['over_return', true]], $got);
 
         IntegrationEvent::whereNotIn('id', [$rows['told']->id])->delete();
         $this->answer = [200, '', ''];
