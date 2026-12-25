@@ -42,4 +42,12 @@ class ShopNameInMessagesTest extends TestCase
             $this->assertStringNotContainsString('چیاکو', file_get_contents((string) $file), (string) $file);
         }
     }
+
+    public function test_the_maintenance_page_does_not_send_shoppers_to_the_sister_shop(): void
+    {
+        $html = view('errors.503')->render();
+
+        $this->assertDoesNotMatchRegularExpression('#(instagram\.com|t\.me)/chii?aco#i', $html);
+        $this->assertStringContainsString('Racket Club', $html);
+    }
 }
