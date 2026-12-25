@@ -106,7 +106,7 @@
                 <div class="min-w-0">
                     <h2 class="text-sm font-bold text-amber-800">سفارش‌هایی که در StoqS ثبت نشدند ({{ \App\Support\Money::toPersianDigits(count($unmatchedSales)) }})</h2>
                     <p class="mt-1 text-xs leading-6 text-amber-700">
-                        این سفارش‌ها به‌خاطر نبودِ کالا در StoqS رد شده‌اند و به‌صورت خودکار دوباره تلاش می‌شوند. کالای زیر را در StoqS بسازید یا بارکد را هماهنگ کنید؛ در همگام‌سازی بعدی، فروش به‌صورت خودکار ثبت می‌شود.
+                        کالای این سفارش‌ها در StoqS پیدا نشد. کالا را در StoqS بسازید یا بارکد را هماهنگ کنید، بعد سفارش را از فهرست پایین دوباره بفرستید.
                     </p>
                     <div class="mt-3 space-y-2">
                         @foreach ($unmatchedSales as $s)
@@ -224,13 +224,25 @@
                                     <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $ev->status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700' }}">{{ ['failed' => 'ناموفق', 'blocked' => 'منتظر دسترسی', 'dead' => 'متوقف (دیگر تلاش نمی‌شود)'][$ev->status] ?? 'در صف' }}</span>
                                 </td>
                                 <td class="px-4 py-2 fa-num text-brand-500">{{ \App\Support\Money::toPersianDigits((string) $ev->attempts) }}</td>
-                                <td class="px-4 py-2 text-red-500" dir="ltr">{{ \Illuminate\Support\Str::limit((string) $ev->last_error, 90) }}</td>
+                                @if ($why = \App\Services\StockKeeping\StoqsRefusals::reason($ev))
+                                    <td class="px-4 py-2 text-red-500" title="{{ $ev->last_error }}">{{ $why }}</td>
+                                @else
+                                    <td class="px-4 py-2 text-red-500" dir="ltr">{{ \Illuminate\Support\Str::limit((string) $ev->last_error, 90) }}</td>
+                                @endif
                                 <td class="px-4 py-2 text-left">
+                                  <div class="flex flex-wrap items-center justify-end gap-2">
+                                    @if ($ord && $ev->type === \App\Models\IntegrationEvent::TYPE_SALE_CREATED)
+                                        <form method="POST" action="{{ route('admin.orders.resend-stoqs', $ord) }}">
+                                            @csrf
+                                            <button class="rounded-full px-3 py-1 text-[11px] font-bold text-brand-700 ring-1 ring-brand-200 transition hover:bg-brand-50">ارسال دوباره</button>
+                                        </form>
+                                    @endif
                                     <form method="POST" action="{{ route('admin.settings.integration.dismiss', $ev) }}"
                                           onsubmit="return confirm('این مورد از صف حذف شود؟ دیگر برای ارسال به StoqS تلاش نمی‌شود.')">
                                         @csrf
                                         <button class="rounded-full px-3 py-1 text-[11px] font-bold text-red-600 ring-1 ring-red-200 transition hover:bg-red-50">{{ in_array($ev->status, ['dead', 'blocked'], true) ? 'حذف' : 'رد کردن' }}</button>
                                     </form>
+                                  </div>
                                 </td>
                             </tr>
                         @endforeach

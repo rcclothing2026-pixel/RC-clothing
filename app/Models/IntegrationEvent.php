@@ -17,7 +17,7 @@ class IntegrationEvent extends Model
 
     protected $fillable = [
         'type', 'payload', 'status', 'attempts', 'last_error',
-        'remote_id', 'available_at', 'processed_at',
+        'remote_id', 'available_at', 'processed_at', 'refusal', 'refusal_told_at',
     ];
 
     protected function casts(): array
@@ -27,6 +27,7 @@ class IntegrationEvent extends Model
             'attempts' => 'integer',
             'available_at' => 'datetime',
             'processed_at' => 'datetime',
+            'refusal_told_at' => 'datetime',
         ];
     }
 }

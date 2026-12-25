@@ -359,6 +359,11 @@ class StockKeepingReporter
 
             return true;
         }
+        if (StoqsRefusals::waitsForPerson($event)) {
+            $event->update(['status' => 'dead']);
+
+            return false;
+        }
 
         try {
             $remoteId = match ($event->type) {
@@ -417,23 +422,18 @@ class StockKeepingReporter
             $dead = $event->type === StoqsContent::TYPE && ($blocked || StoqsContent::exhausted($event, $attempts));
             // StoqS answered «no» (not a lost connection): the same request gets the same answer, so
             // after a few tries it is asked once a day instead of every half hour, and the managers
-            // are told. A return it refuses for good stops («dead»), still listed on the StoqS screen.
-            $refused = self::refused($e);
+            // are told (StoqsRefusals::tell). A return it refuses for good stops («dead»), still listed
+            // on the StoqS screen.
+            $refusal = StoqsRefusals::code($e);
             $dead = $dead || $e instanceof StoqsRefused;
             $event->update([
                 'status' => $dead ? 'dead' : ($blocked ? 'blocked' : 'failed'),
                 'attempts' => $attempts,
-                'last_error' => mb_substr($e->getMessage(), 0, 2000),
+                'last_error' => mb_substr(StoqsRefusals::text($e), 0, 2000),
                 // Exponential backoff, capped at ~30 min.
-                'available_at' => $refused && $attempts >= self::REFUSALS_BEFORE_DAILY
+                'available_at' => $refusal !== null && $attempts >= self::REFUSALS_BEFORE_DAILY
                     ? now()->addDay() : now()->addSeconds(min(1800, 30 * (2 ** min($attempts, 10)))),
-            ]);
-            if ($refused && in_array($event->type, [IntegrationEvent::TYPE_SALE_CREATED, IntegrationEvent::TYPE_SALE_RETURNED], true)
-                && ($e instanceof StoqsRefused || $attempts >= self::REFUSALS_BEFORE_ALERT)
-                // Once per row, whichever attempt it is: earlier ones may have failed for the connection.
-                && \Illuminate\Support\Facades\Cache::add('stoqs:refusal-told:'.$event->id, 1, now()->addDays(60))) {
-                $this->alertRefused($event, $e);
-            }
+            ] + ($refusal !== null ? ['refusal' => $refusal] : []));   // a lost connection leaves StoqS's last answer
             if (! $blocked) {
                 Log::warning('[stock-keeping] event delivery failed', [
                     'event_id' => $event->id, 'type' => $event->type, 'error' => $e->getMessage(),
@@ -444,34 +444,5 @@ class StockKeepingReporter
         }
     }
 
-    private const REFUSALS_BEFORE_ALERT = 3;
-
     private const REFUSALS_BEFORE_DAILY = 10;
-
-    /** StoqS answered and said no (4xx), as opposed to not answering. 408/425/429 mean «later». */
-    private static function refused(Throwable $e): bool
-    {
-        if ($e instanceof StoqsRefused) {
-            return true;
-        }
-        $status = $e instanceof \Illuminate\Http\Client\RequestException ? $e->response->status()
-            : ($e instanceof StoqsApiError ? $e->status : 0);
-
-        return $status >= 400 && $status < 500 && ! in_array($status, [401, 408, 425, 429], true);
-    }
-
-    /** Tell the managers once that StoqS does not take this order or return. Never breaks a delivery. */
-    private function alertRefused(IntegrationEvent $event, Throwable $e): void
-    {
-        try {
-            $number = e((string) ($event->payload['order_number'] ?? ''));
-            $what = $event->type === IntegrationEvent::TYPE_SALE_RETURNED ? 'لغو یا مرجوعی سفارش' : 'فروش سفارش';
-            app(\App\Services\Telegram\TelegramNotifier::class)->notifyAdmins(
-                "<b>StoqS {$what} {$number} را نپذیرفت</b>\n".e(mb_substr($e->getMessage(), 0, 300))
-                ."\n\nموجودی این سفارش را در StoqS بررسی کنید."
-            );
-        } catch (Throwable $t) {
-            report($t);
-        }
-    }
 }

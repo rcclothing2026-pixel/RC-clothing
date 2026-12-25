@@ -147,9 +147,11 @@
                 @if ($order->stockkeeping_sale_id)
                     <p class="mt-1 fa-num text-green-600" dir="ltr">{{ $order->stockkeeping_sale_id }}</p>
                 @else
-                    <p class="mt-1 font-medium {{ optional($stoqsEvent ?? null)->status === 'failed' ? 'text-red-600' : 'text-amber-600' }}">
-                        {{ optional($stoqsEvent ?? null)->status === 'failed' ? 'ارسال ناموفق بود' : 'در صف ارسال' }}
-                    </p>
+                    @php($stoqsState = ['failed' => 'ارسال ناموفق بود', 'dead' => 'ارسال خودکار متوقف شد', 'dismissed' => 'از صف ارسال حذف شد'][optional($stoqsEvent ?? null)->status] ?? null)
+                    <p class="mt-1 font-medium {{ $stoqsState ? 'text-red-600' : 'text-amber-600' }}">{{ $stoqsState ?? 'در صف ارسال' }}</p>
+                    @if ($why = \App\Services\StockKeeping\StoqsRefusals::reason($stoqsEvent ?? null))
+                        <p class="mt-1 text-red-600">{{ $why }}</p>
+                    @endif
                     @if (optional($stoqsEvent ?? null)->last_error)
                         <p class="mt-1 break-words rounded bg-red-50 p-2 text-red-500" dir="ltr">{{ \Illuminate\Support\Str::limit($stoqsEvent->last_error, 400) }}</p>
                     @endif

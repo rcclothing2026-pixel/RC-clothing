@@ -10,6 +10,7 @@ use App\Models\StockkeeepingLog;
 use App\Services\StockKeeping\NullStockKeepingClient;
 use App\Services\StockKeeping\StockKeepingClient;
 use App\Services\StockKeeping\StockKeepingReporter;
+use App\Services\StockKeeping\StoqsRefusals;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -57,8 +58,9 @@ class IntegrationController extends Controller
             // retrying forever — surface it so the admin can create/link the
             // product in StoqS, after which the next flush delivers the sale.
             'unmatchedSales' => IntegrationEvent::where('type', IntegrationEvent::TYPE_SALE_CREATED)
-                ->where('status', 'failed')
-                ->where(fn ($q) => $q->where('last_error', 'like', '%sku_not_found%')
+                ->whereIn('status', ['failed', 'dead'])
+                ->where(fn ($q) => $q->whereIn('refusal', StoqsRefusals::NOT_LINKED)
+                    ->orWhere('last_error', 'like', '%sku_not_found%')
                     ->orWhere('last_error', 'like', '%SKU not found%'))
                 ->latest()
                 ->limit(20)
@@ -166,14 +168,18 @@ class IntegrationController extends Controller
      */
     public function retryOutbox(StockKeepingReporter $reporter): RedirectResponse
     {
-        $events = IntegrationEvent::whereIn('status', ['pending', 'failed', 'blocked', 'dead'])->get();
+        // An old sale StoqS refused would take today's stock: each is sent from its own row, never with all.
+        [$old, $events] = IntegrationEvent::whereIn('status', ['pending', 'failed', 'blocked', 'dead'])->get()
+            ->partition(fn (IntegrationEvent $e) => StoqsRefusals::waitsForPerson($e));
+        $oldNote = $old->isEmpty() ? '' : ' '.\App\Support\Money::toPersianDigits((string) $old->count())
+            .' سفارش قدیمی فرستاده نشد؛ اگر باید ثبت شوند، هرکدام را از ردیف خودش بفرستید.';
         $before = $events->count();
         if ($before === 0) {
-            return back()->with('success', 'صف ارسال خالی است — چیزی برای تلاش مجدد نیست.');
+            return back()->with('success', $oldNote !== '' ? trim($oldNote) : 'صف ارسال خالی است — چیزی برای تلاش مجدد نیست.');
         }
 
         foreach ($events as $e) {
-            $attrs = ['status' => 'pending', 'available_at' => now(), 'attempts' => 0];
+            $attrs = ['status' => 'pending', 'available_at' => now(), 'attempts' => 0, 'refusal' => null];
             if ($e->type === IntegrationEvent::TYPE_SALE_CREATED && ! empty($e->payload['order_number'])) {
                 $order = Order::where('number', $e->payload['order_number'])->first();
                 if ($order) {
@@ -186,7 +192,7 @@ class IntegrationController extends Controller
         $reporter->flushPending(200);
         $remaining = IntegrationEvent::whereIn('status', ['pending', 'failed'])->count();
         $done = max(0, $before - $remaining);
-        $msg = "تلاش مجدد برای {$before} مورد: {$done} ارسال شد، {$remaining} در صف باقی ماند.";
+        $msg = "تلاش مجدد برای {$before} مورد: {$done} ارسال شد، {$remaining} در صف باقی ماند.".$oldNote;
 
         return back()->with($remaining === 0 ? 'success' : 'error', $msg);
     }

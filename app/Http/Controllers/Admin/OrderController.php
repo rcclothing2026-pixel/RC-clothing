@@ -106,6 +106,7 @@ class OrderController extends Controller
                 'status' => 'pending',
                 'attempts' => 0,
                 'available_at' => now(),
+                'refusal' => null,   // someone wants it sent, however old it is
             ]);
             $reporter->flushPending();
         } else {

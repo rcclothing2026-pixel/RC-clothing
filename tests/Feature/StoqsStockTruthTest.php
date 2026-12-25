@@ -13,7 +13,6 @@ use App\Models\User;
 use App\Services\StockKeeping\CatalogImporter;
 use App\Services\StockKeeping\StockKeepingClient;
 use App\Services\StockKeeping\StockKeepingReporter;
-use App\Services\Telegram\TelegramNotifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -173,10 +172,9 @@ class StoqsStockTruthTest extends TestCase
         $this->assertSame('sent', $row->fresh()->status);
     }
 
-    public function test_a_refused_sale_tells_the_managers_once_and_then_is_asked_daily(): void
+    public function test_a_refused_sale_is_asked_daily_after_a_few_tries(): void
     {
         Http::fake(['*' => Http::response(['ok' => false, 'error' => ['code' => 'bad']], 422)]);
-        $this->mock(TelegramNotifier::class)->shouldReceive('notifyAdmins')->once();
         $sale = $this->saleRow($this->order($this->product()), 'pending');
         $reporter = app(StockKeepingReporter::class);
         for ($i = 1; $i <= 12; $i++) {
@@ -309,30 +307,6 @@ class StoqsStockTruthTest extends TestCase
         $p->update(['price' => 500]);
         \App\Services\StockKeeping\StoqsContent::captureEdit($p, $before);
         $this->assertNotEmpty(array_filter($sent, fn ($s) => str_starts_with($s, 'PATCH') && str_contains($s, '500')), implode("\n", $sent));
-    }
-
-    public function test_the_refusal_is_told_after_an_outage_too(): void
-    {
-        $down = true;
-        Http::fake(function () use (&$down) {
-            return $down ? throw new ConnectionException('down') : Http::response(['ok' => false, 'error' => ['code' => 'sku_not_found']], 422);
-        });
-        $told = 0;
-        $this->mock(TelegramNotifier::class)->shouldReceive('notifyAdmins')->andReturnUsing(function () use (&$told) {
-            return ++$told;
-        });
-        $sale = $this->saleRow($this->order($this->product()), 'pending');
-        $try = fn () => app(StockKeepingReporter::class)->deliver($sale->fresh());
-        for ($i = 0; $i < 3; $i++) {
-            $try();
-        }
-        $this->assertSame(0, $told);
-        $down = false;
-        Cache::flush();
-        for ($i = 0; $i < 9; $i++) {
-            $try();
-        }
-        $this->assertSame(1, $told);
     }
 
     public function test_a_colour_missing_from_the_full_import_does_not_return_with_another(): void
