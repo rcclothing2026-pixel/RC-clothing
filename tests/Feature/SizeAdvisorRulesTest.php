@@ -123,6 +123,14 @@ class SizeAdvisorRulesTest extends TestCase
         $this->assertSame($saved, $setup['saved']);
     }
 
+    public function test_a_minus_typed_after_the_number_still_means_minus(): void
+    {
+        $this->save(['correct.male.chest' => '۲-', 'correct.female.hip' => '1.5 -'])->assertSessionHasNoErrors();
+
+        $correct = Setting::get(self::KEY)['correct'];
+        $this->assertSame([-2, -1.5], [$correct['male']['chest'], $correct['female']['hip']]);
+    }
+
     public function test_with_nothing_saved_the_page_leaves_the_defaults_to_the_core(): void
     {
         $shoes = $this->guide([['size' => '42', 'foot' => [26.5, 26.5]]], 'shoes', ['name' => 'کفش']);

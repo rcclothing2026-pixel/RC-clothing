@@ -395,3 +395,28 @@ test('the advisor can be switched off, and damaged rules fall back to the defaul
     assert.equal(readRules({ layers: 6 }).layers, 6);
     assert.deepEqual(readRules(JSON.parse(JSON.stringify(DEFAULT_RULES))), DEFAULT_RULES);
 });
+
+test('a chart with unusable numbers is silent, even with its type chosen', () => {
+    const typed = (key, list) => ({ type: 'top', rows: list.map(([size, value]) => ({ size, [key]: value })) });
+    const kids = typed('chest', [['S', [58, 62]], ['M', [62, 66]], ['L', [66, 69]]]);
+    for (const chart of [kids, typed('width', [['S', 26], ['M', 27], ['L', 28]]), typed('chest', [['S', [34, 36]], ['M', [38, 40]]])]) {
+        assert.equal(needs(chart, ALL), null);
+        assert.equal(advise(chart, ALL, man(175, 75, { chest: 95 })), null);
+    }
+});
+
+test('a blank row follows the rows around it, so the sizes stay in order', () => {
+    const trousers = { type: 'pants', rows: [{ size: 'M', waist: [84, 90] }, { size: 'L', waist: [90, 96] }, { size: 'XL' }] };
+    assert.deepEqual(advise(trousers, ['M', 'L', 'XL'], man(175, 80, { waist: 92 })).rows.map((r) => r.size), ['M', 'L', 'XL']);
+    assert.equal(advise(trousers, ['M', 'L', 'XL'], man(175, 80, { waist: 92 })).size, 'L');
+    assert.equal(advise(trousers, ['M', 'L', 'XL'], man(175, 80, { waist: 99 })).size, 'XL');
+    const tops = { type: 'top', rows: [{ size: 'M', chest: [100, 106] }, { size: 'L', chest: [106, 112] }, { size: 'XL' }, { size: 'XXL', chest: [118, 124] }] };
+    const at = (chest) => advise(tops, ['M', 'L', 'XL', 'XXL'], man(175, 85, { chest }));
+    assert.deepEqual([at(108).size, at(108).status, at(115).size, at(121).size], ['L', 'good', 'XL', 'XXL']);
+});
+
+test('a narrower garment is never said to fit a bigger person', () => {
+    const status = (width) => advise({ type: 'top', rows: [{ size: 'M', width: 50 }, { size: 'L', width: 52 }, { size: 'XL', width }] }, ['M', 'L', 'XL'], man(175, 90, { chest: 109 })).status;
+    assert.deepEqual([54, 54.5, 55].map(status), ['too_big', 'too_big', 'too_big']);
+    assert.equal(status(60), 'good');
+});

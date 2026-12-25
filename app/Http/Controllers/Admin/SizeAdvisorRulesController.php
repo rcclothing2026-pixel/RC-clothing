@@ -63,7 +63,8 @@ class SizeAdvisorRulesController extends Controller
             ['٫' => '.', '−' => '-'],
         );
         array_walk_recursive($input, function (&$value) use ($digits) {
-            $value = is_string($value) ? trim(strtr($value, $digits)) : $value;
+            // «۲-»: in a right-to-left line a negative number is often typed with the minus last.
+            $value = is_string($value) ? preg_replace('/^([\d.]+)\s*-$/', '-$1', trim(strtr($value, $digits))) : $value;
         });
         $request->merge(['rules' => $input]);
 

@@ -4,11 +4,11 @@ import { advise, estimateBody, readRules, toNumber } from './size-advisor-core.j
 
 const SIZES = Object.keys(readRules(null).table);
 const faDigits = (v) => String(v).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
-/** toNumber with a leading minus, for the corrections. */
+/** toNumber with a minus on either side: in a right-to-left line «۲-» is how a negative number looks. */
 const signed = (v) => {
     const s = String(v ?? '').trim();
-    const minus = /^[-−]/.test(s);
-    const n = toNumber(minus ? s.slice(1) : s);
+    const minus = /^[-−–]|[-−–]$/.test(s);
+    const n = toNumber(s.replace(/^[-−–]|[-−–]$/g, ''));
     return n === null ? null : minus ? -n : n;
 };
 /** The same tree with every number turned into the text of an input. */

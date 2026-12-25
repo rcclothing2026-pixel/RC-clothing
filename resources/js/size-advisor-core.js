@@ -153,7 +153,8 @@ export function readChart(chart) {
  * give advice. `fits[measure]` is the body range each size suits; every returned row has
  * the same measures, so sizes are compared like for like.
  * A chart with a chosen type may hold letter sizes alone: those follow the shop's body table,
- * and so do sizes on sale that the chart leaves out (`unlisted`).
+ * and so do sizes on sale that the chart leaves out or leaves blank (`unlisted`). Numbers nobody
+ * can use (inches, children's sizes) are not «no numbers»: such a chart gives no advice.
  */
 export function usableRows(chart, productSizes, rules = DEFAULT_RULES) {
     if (!rules.enabled) return [];
@@ -169,16 +170,17 @@ export function usableRows(chart, productSizes, rules = DEFAULT_RULES) {
     const extras = rows.filter((r) => inside(r.insole, INSOLE) && isEuShoe(r.key)).map((r) => r.insole - euFoot(shoeKey(r.key)));
     const extra = extras.length ? extras.reduce((a, b) => a + b, 0) / extras.length : 1;
 
+    const blank = TYPES[chart?.type] && all.every((r) => ['width', 'insole', ...MEASURES].every((k) => r[k] === undefined || r[k] === null || r[k] === ''));
     for (const r of rows) {
         r.fits = {};
         for (const m of measures) if (bodyRange(r, m)) r.fits[m] = r[m];
         if (measures.includes('foot') && !r.fits.foot && inside(r.insole, INSOLE)) r.fits.foot = [r.insole - extra, r.insole - extra];
         const chest = named(r.key, 'chest', rules);
-        const own = Object.keys(r.fits).length > 0;
         if (measures.includes('chest') && !r.fits.chest && inside(r.width, WIDTH) && chest) {
             const hi = Math.min(chest[1], 2 * r.width - (rules.minRoom[type] ?? rules.minRoom.top));
             r.fits.chest = [Math.min(chest[0], hi), hi];
-        } else if (!own && TYPES[chart?.type]) {
+            r.cut = true; // the top of this range is the garment's limit, not a middle value
+        } else if (blank) {
             for (const m of FROM_TABLE[type] ?? []) if (named(r.key, m, rules)) r.fits[m] = named(r.key, m, rules);
         }
     }
@@ -290,7 +292,7 @@ export function advise(chart, productSizes, person, rules = DEFAULT_RULES) {
         const legs = leg && r.inseam > 0 ? Math.round(r.inseam - leg) : null;
         if (legs !== null && legs < -3) cost += 0.3 * (-legs - 3);
         const [lo, hi] = r.fits[lead];
-        return { size: r.size, width: r.width, length: r.length, fits: r.fits, room: rooms[lead], rooms, legs, cost, slack, exact: hi > lo };
+        return { size: r.size, width: r.width, length: r.length, fits: r.fits, room: rooms[lead], rooms, legs, cost, slack, exact: hi > lo || !!r.cut };
     });
 
     // A dead heat goes to the larger size: too tight is the worse mistake.
@@ -386,7 +388,7 @@ export function adviseFromShoe(chart, productSizes, brand, body, size) {
 
     const gap = ({ span: [lo, hi] }) => Math.max(lo - worn, worn - hi, 0);
     const near = Math.min(...eu.map(gap));
-    const below = eu.filter((r) => r.span[1] < worn).at(-1);
+    const [below] = eu.filter((r) => r.span[1] < worn).slice(-1);
     const above = eu.find((r) => r.span[0] > worn);
     if (near > 0.8 && !(below && above)) return below ? out('too_big', below.size) : out('too_small', above.size);
     // Two when it is halfway, or when the size itself is not sold but smaller and larger ones are.

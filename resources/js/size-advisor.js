@@ -19,7 +19,7 @@ function load(brands) {
         const out = {};
         for (const key of Object.keys(LIMITS)) if (within(key, p[key])) out[key] = p[key];
         // A shoe of another brand is remembered as brand and size, never as a foot length.
-        if (Object.hasOwn(brands, p.brand) && typeof p.shoeSize === 'string' && /^[\d .\/⅓⅔½]{1,8}$/.test(p.shoeSize)) {
+        if (Object.keys(brands).includes(p.brand) && typeof p.shoeSize === 'string' && /^[\d .\/⅓⅔½]{1,8}$/.test(p.shoeSize)) {
             Object.assign(out, { footMode: 'shoe', brand: p.brand, shoeSize: p.shoeSize });
         }
         if (!Object.keys(out).length) return null;
