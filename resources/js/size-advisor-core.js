@@ -218,8 +218,9 @@ function unlistedRows(rows, sold, measures, lead, rules) {
         const smaller = middle(at(key, lead)) < middle(at(near.key, lead));
         const moved = (m) => {
             const [own, its, table] = [at(key, m), near.fits[m], at(near.key, m)];
-            if (its[0] === its[1] && !near.cut) return [0, 0].map(() => middle(own) + its[0] - middle(table));
-            const edge = smaller && !near.cut ? 0 : 1; // only the upper edge is known of a garment's width
+            const cut = near.cut && m === 'chest'; // only the upper edge is known of a garment's width
+            if (its[0] === its[1] && !cut) return [0, 0].map(() => middle(own) + its[0] - middle(table));
+            const edge = smaller && !cut ? 0 : 1;
             return own.map((v) => v + its[edge] - table[edge]);
         };
         return { key, size, unlisted: true, inseam: near.inseam, fits: Object.fromEntries(measures.map((m) => [m, moved(m)])) };

@@ -432,3 +432,10 @@ test('a size the chart leaves out is as far from its neighbour as the table says
     assert.deepEqual([94, 97, 101].map((v) => pick('top', 'chest', wide, ['S', 'M', 'L'], v)[0]), ['S', 'M', 'M']);
     assert.deepEqual(usableRows({ type: 'top', rows: [{ size: 'M', chest: [96, 106] }] }, ['S', 'M', 'L']).map((r) => r.fits.chest), [[90, 96], [96, 106], [106, 112]]);
 });
+
+test('a garment width moves the chest of an unlisted size, not its waist or hip', () => {
+    const dress = [['M', 53, 86], ['L', 58, 96], ['XL', 63, 106], ['XXL', 68, 116]].map(([size, width, w]) => ({ size, width, waist: [w, w + 10] }));
+    const who = woman(168, 62, { chest: 96, waist: 74 });
+    assert.equal(advise({ type: 'dress', rows: dress }, ['S', 'M', 'L', 'XL', 'XXL'], who).size, 'S');
+    assert.deepEqual(usableRows({ type: 'dress', rows: dress }, ['S', 'M', 'L', 'XL', 'XXL'])[0].fits.waist, [80, 86]);
+});
