@@ -116,7 +116,7 @@ class StoqsReturns
     /**
      * Send one queued cancel or return. Throws when it must be tried again (no answer, 5xx, or the
      * order's own sale has not reached StoqS yet). 404/409/422 are answers, not failures to retry:
-     * StoqsRefused, except a cancel StoqS has no sale for, which is what a cancel wants.
+     * StoqsRefused, except a cancel StoqS has no sale for, which is what a cancel wants, and a closed month.
      */
     public static function deliver(IntegrationEvent $event): string
     {
@@ -154,6 +154,9 @@ class StoqsReturns
         StockkeeepingLog::record($type, 'out', $ref, $orderId, $payload + ['answer' => $res], 'failed', null, $message);
         if (($payload['kind'] ?? '') === 'full' && str_contains($code, 'not_found')) {
             return '';
+        }
+        if ($code === 'month_closed') {
+            throw new StoqsApiError(409, $code, $message);   // not now: goes when the month is open
         }
         throw new StoqsRefused($message);
     }

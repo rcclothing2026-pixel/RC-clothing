@@ -106,7 +106,7 @@ class OrderController extends Controller
                 'status' => 'pending',
                 'attempts' => 0,
                 'available_at' => now(),
-            ]);
+            ] + ($event->refusal ? ['refusal' => null] : []));   // someone wants it sent, however old it is
             $reporter->flushPending();
         } else {
             $reporter->reportPaidOrder($order->fresh(['items', 'payment', 'user'])); // enqueues + flushes

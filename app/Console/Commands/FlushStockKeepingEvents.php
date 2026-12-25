@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\StockKeeping\StockKeepingReporter;
+use App\Services\StockKeeping\StoqsRefusals;
 use Illuminate\Console\Command;
 
 class FlushStockKeepingEvents extends Command
@@ -14,6 +15,7 @@ class FlushStockKeepingEvents extends Command
     public function handle(StockKeepingReporter $reporter): int
     {
         $reporter->flushPending((int) $this->option('limit'));
+        StoqsRefusals::tell();
         $this->info('Stock-keeping outbox flushed.');
 
         return self::SUCCESS;
