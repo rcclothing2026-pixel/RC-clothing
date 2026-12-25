@@ -420,3 +420,15 @@ test('a narrower garment is never said to fit a bigger person', () => {
     assert.deepEqual([54, 54.5, 55].map(status), ['too_big', 'too_big', 'too_big']);
     assert.equal(status(60), 'good');
 });
+
+test('a size the chart leaves out is as far from its neighbour as the table says', () => {
+    const pick = (type, m, cells, sold, value) => { const a = advise({ type, rows: cells.map(([size, v]) => (v ? { size, [m]: v } : { size })) }, sold, man(175, 80, { [m]: value })); return [a.size, a.status]; };
+    // Single numbers: the answer is the same as with the missing number filled in.
+    for (const xl of [undefined, [112, 112]]) assert.deepEqual(pick('top', 'chest', [['M', [100, 100]], ['L', [106, 106]], ['XL', xl]], ['M', 'L', 'XL'], 108), ['L', 'good']);
+    assert.equal(pick('pants', 'waist', [['M', [80, 80]], ['L', [86, 86]]], ['M', 'L', 'XL'], 88)[0], 'L');
+    assert.equal(pick('pants', 'waist', [['M', [80, 80]], ['L', [86, 86]]], ['M', 'L', 'XL'], 92)[0], 'XL');
+    // Ranges wider than the shop's: a smaller size ends where the next one starts.
+    const wide = [['S'], ['M', [96, 106]], ['L', [106, 116]]];
+    assert.deepEqual([94, 97, 101].map((v) => pick('top', 'chest', wide, ['S', 'M', 'L'], v)[0]), ['S', 'M', 'M']);
+    assert.deepEqual(usableRows({ type: 'top', rows: [{ size: 'M', chest: [96, 106] }] }, ['S', 'M', 'L']).map((r) => r.fits.chest), [[90, 96], [96, 106], [106, 112]]);
+});

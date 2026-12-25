@@ -6,9 +6,11 @@ const SIZES = Object.keys(readRules(null).table);
 const faDigits = (v) => String(v).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 /** toNumber with a minus on either side: in a right-to-left line «۲-» is how a negative number looks. */
 const signed = (v) => {
-    const s = String(v ?? '').trim();
-    const minus = /^[-−–]|[-−–]$/.test(s);
-    const n = toNumber(s.replace(/^[-−–]|[-−–]$/g, ''));
+    const s = String(v ?? '').replace(/[\s\u200e\u200f\u061c\u2066-\u2069]/g, '');
+    const minus = /^[-−–—‐‑]|[-−–—‐‑]$/.test(s);
+    const rest = s.replace(/^[-−–—‐‑]|[-−–—‐‑]$/g, '');
+    if (!/^[\d۰-۹٠-٩]+([.,٫/][\d۰-۹٠-٩]+)?$/.test(rest)) return null;
+    const n = toNumber(rest);
     return n === null ? null : minus ? -n : n;
 };
 /** The same tree with every number turned into the text of an input. */

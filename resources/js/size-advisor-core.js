@@ -204,7 +204,9 @@ export function usableRows(chart, productSizes, rules = DEFAULT_RULES) {
 /**
  * Rows for letter sizes on sale that the chart leaves out, so nobody is sent to the next size that
  * happens to be listed. They follow the body table, moved as far as the nearest listed size is from
- * it: a garment that is cut small is cut small in every size. Trousers take its inside leg too.
+ * it: a garment that is cut small is cut small in every size. A smaller size meets the lower edge
+ * of that listed size and a larger one its upper edge; beside single numbers it is one number too,
+ * so a range never wins by being wide. Trousers take its inside leg too.
  */
 function unlistedRows(rows, sold, measures, lead, rules) {
     const at = (key, m) => named(key, m, rules);
@@ -213,7 +215,13 @@ function unlistedRows(rows, sold, measures, lead, rules) {
     return [...sold].filter(([key]) => !rows.some((r) => r.key === key) && measures.every((m) => at(key, m))).map(([key, size]) => {
         const gap = (r) => Math.abs(middle(at(r.key, lead)) - middle(at(key, lead)));
         const near = known.reduce((a, b) => (gap(b) < gap(a) ? b : a));
-        const moved = (m) => at(key, m).map((v) => v + near.fits[m][1] - at(near.key, m)[1]);
+        const smaller = middle(at(key, lead)) < middle(at(near.key, lead));
+        const moved = (m) => {
+            const [own, its, table] = [at(key, m), near.fits[m], at(near.key, m)];
+            if (its[0] === its[1] && !near.cut) return [0, 0].map(() => middle(own) + its[0] - middle(table));
+            const edge = smaller && !near.cut ? 0 : 1; // only the upper edge is known of a garment's width
+            return own.map((v) => v + its[edge] - table[edge]);
+        };
         return { key, size, unlisted: true, inseam: near.inseam, fits: Object.fromEntries(measures.map((m) => [m, moved(m)])) };
     });
 }
