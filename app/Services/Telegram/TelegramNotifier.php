@@ -293,7 +293,7 @@ class TelegramNotifier
                 : ($product->price ?? 0)));
             $url = url('/product/'.$product->slug);
             $lines = [];
-            $lines[] = '✨ <b>محصول جدید در چیاکو</b>';
+            $lines[] = '✨ <b>محصول جدید در راکت کلاب</b>';
             $lines[] = '<b>'.e($product->name).'</b>';
             if ($product->summary) {
                 $lines[] = e(\Illuminate\Support\Str::limit($product->summary, 220));
@@ -577,7 +577,7 @@ class TelegramNotifier
                     Cache::put('tg_support_order:'.$chat['id'], $orderNumber, now()->addMinutes(30));
                     $this->sendMessage((string) $chat['id'], "👋 درباره سفارش <b>".e($orderNumber)."</b> چطور می‌توانم کمک کنم؟\nپیام، عکس یا صوت خود را همین‌جا بفرستید.");
                 } else {
-                    $this->sendMessage((string) $chat['id'], '👋 سلام! پیام، عکس یا صوت خود را بفرستید تا تیم پشتیبانی چیاکو به‌زودی پاسخ بدهد.');
+                    $this->sendMessage((string) $chat['id'], '👋 سلام! پیام، عکس یا صوت خود را بفرستید تا تیم پشتیبانی راکت کلاب به‌زودی پاسخ بدهد.');
                 }
 
                 return;
@@ -612,9 +612,9 @@ class TelegramNotifier
     private function welcomeText(?TelegramChat $chat): string
     {
         return match ($chat?->role) {
-            TelegramChat::ROLE_ADMIN => '✅ شما به‌عنوان مدیر فروشگاه چیاکو ثبت شده‌اید. اعلان سفارش‌ها همین‌جا ارسال می‌شود.',
+            TelegramChat::ROLE_ADMIN => '✅ شما به‌عنوان مدیر فروشگاه راکت کلاب ثبت شده‌اید. اعلان سفارش‌ها همین‌جا ارسال می‌شود.',
             TelegramChat::ROLE_CUSTOMER => '✅ حساب شما متصل است. وضعیت سفارش‌هایتان همین‌جا اطلاع‌رسانی می‌شود.',
-            default => "👋 به ربات فروشگاه چیاکو خوش آمدید.\n\nبرای دریافت وضعیت سفارش‌ها از دکمهٔ «🔗 اتصال حساب» پایین استفاده کنید (اشتراک‌گذاری شماره) یا در حساب کاربری سایت دکمهٔ «اتصال تلگرام» را بزنید.\n\nاگر شما مدیر هستید، از مدیر اصلی بخواهید شما را در پنل تأیید کند.",
+            default => "👋 به ربات فروشگاه راکت کلاب خوش آمدید.\n\nبرای دریافت وضعیت سفارش‌ها از دکمهٔ «🔗 اتصال حساب» پایین استفاده کنید (اشتراک‌گذاری شماره) یا در حساب کاربری سایت دکمهٔ «اتصال تلگرام» را بزنید.\n\nاگر شما مدیر هستید، از مدیر اصلی بخواهید شما را در پنل تأیید کند.",
         };
     }
 
@@ -644,7 +644,7 @@ class TelegramNotifier
             default => 'تخفیف ویژه',
         };
 
-        return "🎁 <b>هدیهٔ خوش‌آمد</b>\n\nبه چیاکو خوش آمدید! کد زیر را در سبد خرید وارد کنید تا روی اولین سفارش‌تان <b>".e($valueLabel)."</b> دریافت کنید:\n\n<code>".e($coupon->code)."</code>";
+        return "🎁 <b>هدیهٔ خوش‌آمد</b>\n\nبه راکت کلاب خوش آمدید! کد زیر را در سبد خرید وارد کنید تا روی اولین سفارش‌تان <b>".e($valueLabel)."</b> دریافت کنید:\n\n<code>".e($coupon->code)."</code>";
     }
 
     /** Route an inbound callback (button press) with role authorization. */
@@ -806,7 +806,7 @@ class TelegramNotifier
             } elseif ($text === self::BTN_LAST_ORDER) {
                 $this->customerLastOrder($chat, $chatId);
             } elseif ($text === self::BTN_LINK_STATUS) {
-                $this->sendMessage($chatId, '🔗 حساب شما به فروشگاه چیاکو متصل است. سفارش‌هایتان همین‌جا قابل پیگیری است.', $this->mainMenu($chat));
+                $this->sendMessage($chatId, '🔗 حساب شما به فروشگاه راکت کلاب متصل است. سفارش‌هایتان همین‌جا قابل پیگیری است.', $this->mainMenu($chat));
             } else {
                 // Free text from a logged-in customer = a support message.
                 $this->captureSupportMessage($chat, $tgChat, $text);
@@ -867,7 +867,7 @@ class TelegramNotifier
             'direction' => \App\Models\ContactMessage::DIR_IN,
         ]);
 
-        $this->sendMessage($chatId, '🙏 پیامتان دریافت شد. تیم پشتیبانی چیاکو در اولین فرصت پاسخ می‌دهد.');
+        $this->sendMessage($chatId, '🙏 پیامتان دریافت شد. تیم پشتیبانی راکت کلاب در اولین فرصت پاسخ می‌دهد.');
 
         try {
             $this->notifyNewContact($message);
@@ -943,7 +943,7 @@ class TelegramNotifier
         // invite them to type — not show a static phone list. Phone/website
         // are still shown as a fallback for anyone who really wants to call.
         $phone = (string) (Setting::get('site.support_phone') ?: Setting::get('sms.admin_phone'));
-        $lines = ['📩 <b>پشتیبانی چیاکو</b>', '', 'پیام، عکس یا صوت خود را همین‌جا بفرستید — تیم پشتیبانی در اولین فرصت پاسخ می‌دهد.'];
+        $lines = ['📩 <b>پشتیبانی راکت کلاب</b>', '', 'پیام، عکس یا صوت خود را همین‌جا بفرستید — تیم پشتیبانی در اولین فرصت پاسخ می‌دهد.'];
         if ($phone !== '') {
             $lines[] = '';
             $lines[] = '<i>یا تماس بگیرید: '.$phone.'</i>';
@@ -1174,7 +1174,7 @@ class TelegramNotifier
         };
         $note = match ($order->status) {
             Order::STATUS_SHIPPED => "\n\nسفارش شما ارسال شد و به‌زودی به دستتان می‌رسد.",
-            Order::STATUS_DELIVERED => "\n\nممنون که از چیاکو خرید کردید 🌸",
+            Order::STATUS_DELIVERED => "\n\nممنون که از راکت کلاب خرید کردید 🌸",
             Order::STATUS_CANCELED => "\n\nدر صورت پرداخت، مبلغ طبق روال بازگردانده می‌شود.",
             default => '',
         };
@@ -1281,7 +1281,7 @@ class TelegramNotifier
         if ($chatId === '' || (trim($reply) === '' && ! $photo)) {
             return false;
         }
-        $prefix = '💬 <b>پاسخ پشتیبانی چیاکو:</b>';
+        $prefix = '💬 <b>پاسخ پشتیبانی راکت کلاب:</b>';
         if ($photo) {
             $caption = trim($reply) !== '' ? $prefix."\n\n".e($reply) : $prefix;
             $ok = $this->sendPhoto($chatId, $photo, $caption);

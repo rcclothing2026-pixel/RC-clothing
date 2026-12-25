@@ -41,7 +41,7 @@ class RecoverAbandonedCarts extends Command
             if ($pattern !== '') {
                 $ok = $sms->pattern($cart->user->phone, $pattern, [$cart->user->name ?: 'مشتری', $link], 'campaign');
             } else {
-                $ok = $sms->send($cart->user->phone, "سبد خرید شما در چیاکو منتظر شماست: {$link}", 'campaign');
+                $ok = $sms->send($cart->user->phone, "سبد خرید شما در راکت کلاب منتظر شماست: {$link}", 'campaign');
             }
             $cart->update(['reminded_at' => now()]);
             if ($ok) {

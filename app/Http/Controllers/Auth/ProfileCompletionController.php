@@ -53,7 +53,7 @@ class ProfileCompletionController extends Controller
                     EmailLog::create([
                         'type' => 'welcome',
                         'recipient_email' => $user->email,
-                        'subject' => 'به چیاکو خوش آمدید!',
+                        'subject' => 'به راکت کلاب خوش آمدید!',
                         'status' => 'sent',
                         'relatable_type' => Subscriber::class,
                         'relatable_id' => $subscriber->id,

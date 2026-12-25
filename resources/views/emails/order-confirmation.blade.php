@@ -46,8 +46,8 @@
     {{-- Header --}}
     <div class="header">
         <a href="{{ config('app.url') }}">
-            <div class="brand">CHIIACO</div>
-            <div class="tagline">فروشگاه آنلاین چیاکو</div>
+            <div class="brand">RACKET CLUB</div>
+            <div class="tagline">فروشگاه آنلاین راکت کلاب</div>
         </a>
     </div>
 
@@ -141,7 +141,7 @@
     {{-- Footer --}}
     <div class="footer">
         <p>
-            چیاکو — فروشگاه آنلاین پوشاک<br>
+            راکت کلاب — فروشگاه آنلاین پوشاک<br>
             <a href="{{ config('app.url') }}">{{ parse_url(config('app.url'), PHP_URL_HOST) }}</a>
             &nbsp;·&nbsp; این ایمیل خودکار است، پاسخ ندهید.
         </p>

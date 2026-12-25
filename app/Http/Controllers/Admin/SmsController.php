@@ -254,7 +254,7 @@ class SmsController extends Controller
 
     public function testTelegram(TelegramNotifier $tg): RedirectResponse
     {
-        $n = $tg->broadcast('✅ پیام آزمایشی از فروشگاه چیاکو — اعلان‌های مدیریت اینجا دریافت می‌شود.');
+        $n = $tg->broadcast('✅ پیام آزمایشی از فروشگاه راکت کلاب — اعلان‌های مدیریت اینجا دریافت می‌شود.');
 
         return back()->with('success', \App\Support\Money::toPersianDigits((string) $n).' پیام آزمایشی ارسال شد.');
     }

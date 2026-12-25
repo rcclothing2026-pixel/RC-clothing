@@ -15,7 +15,7 @@ class WelcomeEmail extends Mailable
 
     public function __construct(
         public Subscriber $subscriber,
-        public string $storeName = 'چیاکو',
+        public string $storeName = 'راکت کلاب',
     ) {}
 
     public function envelope(): Envelope

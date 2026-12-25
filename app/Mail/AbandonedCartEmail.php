@@ -15,7 +15,7 @@ class AbandonedCartEmail extends Mailable
 
     public function __construct(
         public SavedCart $cart,
-        public string $storeName = 'چیاکو',
+        public string $storeName = 'راکت کلاب',
     ) {}
 
     public function envelope(): Envelope

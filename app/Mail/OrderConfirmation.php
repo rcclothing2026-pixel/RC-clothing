@@ -18,7 +18,7 @@ class OrderConfirmation extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'تأیید سفارش '.$this->order->number.' | چیاکو',
+            subject: 'تأیید سفارش '.$this->order->number.' | راکت کلاب',
         );
     }
 

@@ -109,7 +109,7 @@ class SmsService
         // Pattern 463237 has three variables: {0}=name, {1}=store, {2}=order
         // number (no amount). Order matters.
         $name = $order->customer_name ?: 'مشتری';
-        $store = (string) (Setting::get('site.store_name') ?: 'چیاکو');
+        $store = (string) (Setting::get('site.store_name') ?: 'راکت کلاب');
         $this->pattern($order->customer_phone, (string) $bodyId, [$name, $store, $order->number], 'order');
         // Admin alerts are delivered via the Telegram bot (see CheckoutController).
     }

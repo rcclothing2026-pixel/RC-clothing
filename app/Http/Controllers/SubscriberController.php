@@ -29,7 +29,7 @@ class SubscriberController extends Controller
                 EmailLog::create([
                     'type' => 'welcome',
                     'recipient_email' => $subscriber->email,
-                    'subject' => 'به چیاکو خوش آمدید!',
+                    'subject' => 'به راکت کلاب خوش آمدید!',
                     'status' => 'sent',
                     'relatable_type' => Subscriber::class,
                     'relatable_id' => $subscriber->id,
@@ -38,7 +38,7 @@ class SubscriberController extends Controller
                 EmailLog::create([
                     'type' => 'welcome',
                     'recipient_email' => $subscriber->email,
-                    'subject' => 'به چیاکو خوش آمدید!',
+                    'subject' => 'به راکت کلاب خوش آمدید!',
                     'status' => 'failed',
                     'error' => $e->getMessage(),
                 ]);
@@ -46,7 +46,7 @@ class SubscriberController extends Controller
             }
         }
 
-        return back()->with('success', 'ایمیل شما با موفقیت ثبت شد. به جمع چیاکویی‌ها خوش آمدید!');
+        return back()->with('success', 'ایمیل شما با موفقیت ثبت شد. به جمع راکت‌کلابی‌ها خوش آمدید!');
     }
 
     public function unsubscribe(string $token): \Illuminate\Contracts\View\View|RedirectResponse
